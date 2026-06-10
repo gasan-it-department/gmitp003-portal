@@ -21,6 +21,7 @@ import {
   // Megaphone,
   Pill,
   HandHelping,
+  Briefcase,
   ChevronRight,
   type LucideIcon,
 } from "lucide-react";
@@ -181,6 +182,13 @@ export const panels = [
     Icon: Scroll,
     desc: "Access and manage important documents",
     notifications: 8,
+  },
+  {
+    title: "PESO",
+    path: "peso",
+    Icon: Briefcase,
+    desc: "Public Employment Service Office — post & manage external jobs",
+    notifications: 0,
   },
   // {
   //   title: "Announcement",

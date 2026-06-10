@@ -42,6 +42,9 @@ import JobPost from "./layout/human_resources/JobPost.tsx";
 import JobPostData from "./route/human_resources/JobPostData.tsx";
 import PostPosition from "./route/human_resources/PostPosition.tsx";
 import PostJobForm from "./layout/human_resources/PostJobForm.tsx";
+import PesoIndex from "./route/peso/index.tsx";
+import PesoHome from "./layout/peso/PesoHome.tsx";
+import PesoJobForm from "./layout/peso/PesoJobForm.tsx";
 import ApplicationForm from "./route/human_resources/ApplicationForm.tsx";
 import PublicApplication from "./route/human_resources/PublicApplication.tsx";
 import ApplicationInfo from "./route/human_resources/ApplicationInfo.tsx";
@@ -297,6 +300,11 @@ createRoot(document.getElementById("root")!).render(
                   element={<PositionDetail />}
                 />
                 <Route path="job-post/:jobPostId" element={<JobPostData />} />
+              </Route>
+              <Route path="/:lineId/peso" element={<PesoIndex />}>
+                <Route index={true} element={<PesoHome />} />
+                <Route path="post" element={<PesoJobForm />} />
+                <Route path="post/:pesoJobId" element={<PesoJobForm />} />
               </Route>
               <Route
                 path="/:lineId/documents"

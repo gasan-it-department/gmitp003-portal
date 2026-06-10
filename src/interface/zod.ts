@@ -5,6 +5,33 @@ export const LoginSchema = z.object({
   password: z.string().min(4, "Password must be at least 8 characters."),
 });
 
+// PESO external / private-sector job posting form.
+export const PesoJobSchema = z
+  .object({
+    jobTitle: z.string().min(2, "Job title is required"),
+    employerName: z.string().optional(),
+    location: z.string().optional(),
+    employmentType: z.string().optional(),
+    salaryText: z.string().optional(),
+    desc: z.string().optional(),
+    deadline: z.string().optional(),
+    slot: z.coerce.number().min(1, "At least 1 slot").optional(),
+    showApplicationCount: z.boolean().optional(),
+    applyMode: z.enum(["INTERNAL", "EXTERNAL"]),
+    applyUrl: z.string().optional(),
+    contactInfo: z.string().optional(),
+  })
+  .refine(
+    (v) =>
+      v.applyMode !== "EXTERNAL" ||
+      (v.applyUrl && v.applyUrl.trim()) ||
+      (v.contactInfo && v.contactInfo.trim()),
+    {
+      message: "External jobs need an application link or contact info.",
+      path: ["applyUrl"],
+    },
+  );
+
 export const NewEmployeeSchema = z.object({
   firstName: z.string(),
   lastName: z.string(),

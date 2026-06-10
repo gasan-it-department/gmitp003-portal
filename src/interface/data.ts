@@ -32,6 +32,7 @@ import {
   ReleasePrescribeMedSchema,
   ReleasePrescribeMedItemSchema,
   PostJobApplicationSchema,
+  PesoJobSchema,
   AddExistingPosition,
   JobApplicationRequirements,
   ContactApplicationSchema,
@@ -84,6 +85,7 @@ export type AddStorageMedProps = z.infer<typeof AddStorageMedSchema>;
 export type DispensaryProps = z.infer<typeof DispensarySchema>;
 export type PrescribeMedProps = z.infer<typeof PrecribeMedSchema>;
 export type PostJobApplicationProps = z.infer<typeof PostJobApplicationSchema>;
+export type PesoJobFormProps = z.infer<typeof PesoJobSchema>;
 export type ReleasePrescribeMedProps = z.infer<
   typeof ReleasePrescribeMedSchema
 >;
@@ -1096,7 +1098,8 @@ export type JobPostAssetsProps = {
 
 export interface JobPostProps {
   id: string;
-  position: Position;
+  // Internal LGU posts have a Position; PESO / external posts do not.
+  position?: Position | null;
   salaryGrade?: SalaryGrade | null;
   salaryGradeId?: string | null;
   hideSG: boolean;
@@ -1105,15 +1108,25 @@ export interface JobPostProps {
   updateAt: Date;
   showApplicationCount: boolean;
   desc?: string | null;
-  application: ApplicationProps[];
+  application?: ApplicationProps[];
   requirements: JobPostRequirementsProps[];
   timestamp: string;
-  positionId: string;
+  positionId?: string | null;
   location: string;
   _count: {
     application: number;
   };
-  unitPos: UnitPosition;
+  unitPos?: UnitPosition | null;
+  // ── PESO / external job fields ──────────────────────────────────────────
+  postType?: string; // "HR" | "PESO"
+  applyMode?: string; // "INTERNAL" | "EXTERNAL"
+  jobTitle?: string | null;
+  employerName?: string | null;
+  employmentType?: string | null;
+  salaryText?: string | null;
+  applyUrl?: string | null;
+  contactInfo?: string | null;
+  deadline?: string | null;
 }
 
 export interface SupplyDispenseRecordProps {

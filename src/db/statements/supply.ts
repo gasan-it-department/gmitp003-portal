@@ -194,3 +194,32 @@ export const inventroyReport = async (
 
   return response.data;
 };
+
+export const supplyTimebaseReport = async (
+  token: string,
+  id: string,
+  lastCursor: string,
+  limit: string,
+  quarter: number,
+) => {
+  const response = await axios.get("/supply/inventory/timebase/report", {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+    },
+    params: {
+      id,
+      lastCursor,
+      limit,
+      quarter,
+    },
+  });
+
+  if (response.status !== 200) {
+    throw new Error(response.data.message);
+  }
+
+  return response.data;
+};

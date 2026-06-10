@@ -33,9 +33,22 @@ const JobPostItem = ({ item, query, onApply }: Props) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const nav = useNavigate();
 
-  console.log({ item });
+  const isPeso = item.postType === "PESO";
+  const isExternal = item.applyMode === "EXTERNAL";
+  // Internal LGU posts have a Position; PESO/external posts use free-text.
+  const displayTitle =
+    item.position?.name ?? item.jobTitle ?? item.employerName ?? "Untitled";
 
   const handleApply = () => {
+    // External PESO posts send applicants to the employer instead of the
+    // in-app application form.
+    if (isExternal) {
+      if (item.applyUrl) {
+        window.open(item.applyUrl, "_blank", "noopener,noreferrer");
+      }
+      setIsModalOpen(false);
+      return;
+    }
     setIsModalOpen(false);
     nav(`form/${item.id}`);
     onApply?.(item);
@@ -50,9 +63,14 @@ const JobPostItem = ({ item, query, onApply }: Props) => {
         <ItemHeader className="pb-3">
           <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
             <ItemTitle className="text-xl font-bold text-gray-900 leading-tight">
-              {searchedChar(query, item.position.name)}
+              {searchedChar(query, displayTitle)}
             </ItemTitle>
             <div className="flex items-center gap-2">
+              {isPeso && (
+                <Badge className="text-xs font-medium bg-purple-100 text-purple-700 hover:bg-purple-100">
+                  PESO
+                </Badge>
+              )}
               {item.hideSG && item.salaryGrade && (
                 <Badge variant="secondary" className="text-xs font-medium">
                   Grade {item.salaryGrade.grade}
@@ -68,6 +86,25 @@ const JobPostItem = ({ item, query, onApply }: Props) => {
               <Calendar className="w-4 h-4" />
               <span>Posted: {formatDate(item.timestamp)}</span>
             </div>
+
+            {item.employerName && (
+              <div className="flex items-center gap-1">
+                <Users className="w-4 h-4" />
+                <span>{item.employerName}</span>
+              </div>
+            )}
+
+            {item.employmentType && (
+              <div className="flex items-center gap-1">
+                <span className="font-medium">{item.employmentType}</span>
+              </div>
+            )}
+
+            {item.salaryText && (
+              <div className="flex items-center gap-1">
+                <span>{item.salaryText}</span>
+              </div>
+            )}
 
             {/* {item.deadline && (
               <div className="flex items-center gap-1">
@@ -151,7 +188,7 @@ const JobPostItem = ({ item, query, onApply }: Props) => {
           {/* Header Section */}
           <div className="border-b border-gray-200 pb-4">
             <h1 className="text-2xl font-bold text-gray-900 mb-2">
-              {item.position.name}
+              {displayTitle}
             </h1>
 
             <div className="flex flex-wrap items-center gap-4 text-sm text-gray-600 mb-3">
@@ -241,15 +278,41 @@ const JobPostItem = ({ item, query, onApply }: Props) => {
             </div>
           )}
 
+          {/* External application info (PESO referral posts) */}
+          {isExternal && (item.applyUrl || item.contactInfo) && (
+            <div className="rounded-lg bg-blue-50 border border-blue-200 p-4 text-sm">
+              <p className="font-semibold text-blue-800 mb-1">
+                External application
+              </p>
+              {item.applyUrl && (
+                <p className="text-blue-700 break-all">
+                  Link:{" "}
+                  <a
+                    href={item.applyUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline"
+                  >
+                    {item.applyUrl}
+                  </a>
+                </p>
+              )}
+              {item.contactInfo && (
+                <p className="text-blue-700">Contact: {item.contactInfo}</p>
+              )}
+            </div>
+          )}
+
           {/* Apply Button */}
           <div className="flex justify-end pt-4 border-t border-gray-200">
             <Button
               onClick={handleApply}
+              disabled={isExternal && !item.applyUrl}
               className="min-w-[140px] gap-2"
               size="lg"
             >
               <MoveRight className="w-4 h-4" />
-              Apply Now
+              {isExternal ? "Apply on employer site" : "Apply Now"}
             </Button>
           </div>
         </div>
