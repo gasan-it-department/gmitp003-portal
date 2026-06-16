@@ -251,6 +251,14 @@ export interface PositionSlotProps {
   salaryGrade: SalaryGrade;
   pos: Position;
   occupied: boolean;
+  /** Occupant info — present on list endpoints that join the user. */
+  userId?: string | null;
+  user?: {
+    id: string;
+    firstName?: string | null;
+    lastName?: string | null;
+    accountId?: string | null;
+  } | null;
 }
 // SalaryGrade Interface
 export interface SalaryGrade {
@@ -316,6 +324,34 @@ export interface HumanResourcesDashboardProps {
   vacancies: number;
   announcementsLive: number;
   announcementDraft: number;
+  trends?: {
+    employees: number;
+    applications: number;
+    postedJobs: number;
+    announcements: number;
+  };
+  recent?: {
+    applications: {
+      id: string;
+      firstname?: string | null;
+      lastname?: string | null;
+      status: number;
+      timestamp: string;
+      forPosition?: { name: string } | null;
+    }[];
+    jobs: {
+      id: string;
+      timestamp: string;
+      status: number;
+      position?: { name: string } | null;
+    }[];
+    announcements: {
+      id: string;
+      title: string;
+      status: number;
+      createdAt: string;
+    }[];
+  };
 }
 
 export interface AnnouncementReaction {
@@ -427,6 +463,12 @@ export interface InvitationLinkProps {
   url: string;
   lineId: string;
   status: number;
+  /**
+   * Server-computed effective status. Differs from `status` only when an
+   * active link has passed its expiresAt — then effectiveStatus = 3
+   * (Expired). Use this for badges, keep `status` for actions.
+   */
+  effectiveStatus?: number;
   line: LineProps;
 }
 
@@ -576,6 +618,8 @@ export interface SupplyStockTrack {
   inventoryBoxId?: string | null;
   price: SupplyPriceTrack[];
   brand: SupplyBrandProps[];
+  supplier?: { id: string; name: string } | null;
+  supplierId?: string | null;
 }
 
 export interface SupplyBrandProps {
@@ -716,6 +760,7 @@ export type Medicine = {
   MedicineHistory: MedicineHistory[];
   MedicineTrack: MedicineTrack[];
   MedicineStock: MedicineStock[];
+  stats?: { batches: number; totalUnits: number };
 };
 
 export type MedicineTransaction = {
@@ -1116,6 +1161,7 @@ export interface JobPostProps {
   updateAt: Date;
   showApplicationCount: boolean;
   desc?: string | null;
+  deadline?: string | Date | null;
   application?: ApplicationProps[];
   requirements: JobPostRequirementsProps[];
   timestamp: string;
@@ -1134,7 +1180,6 @@ export interface JobPostProps {
   salaryText?: string | null;
   applyUrl?: string | null;
   contactInfo?: string | null;
-  deadline?: string | null;
 }
 
 export interface SupplyDispenseRecordProps {
@@ -1456,6 +1501,9 @@ export interface ReceivingRoom extends Timestamp {
   targetRooms: TargetRoom[];
   authorizedUser: RoomAuthorizedUserProps[];
   signatory: Signatory[];
+  _count?: {
+    authorizedUser?: number;
+  };
 }
 
 // Document Interfaces
@@ -1588,11 +1636,20 @@ export interface ArchiveDocument {
   docType: number;
 }
 
+export interface MedicineQualityBreakdown {
+  quality: string;
+  units: number;
+}
+
 export interface MedicineOverviewProps {
   medicines: { total: number; lowStock: number };
   storage: number;
   nearExpiration: number;
   expired: number;
+  nearExpirationUnits?: number;
+  expiredUnits?: number;
+  nearExpirationByQuality?: MedicineQualityBreakdown[];
+  expiredByQuality?: MedicineQualityBreakdown[];
 }
 
 export interface Patient {
