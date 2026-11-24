@@ -151,13 +151,22 @@ const DataSet = () => {
 
   const onSubmit = async (data: AddNewSupplyProps) => {
     try {
-      const response = await axios.post("/add-supply", {
-        item: data.name,
-        suppliesDataSetId: dataSetId,
-        lineId: lineId,
-        description: data.desc,
-        consumable: data.comsumable,
-      });
+      /*
+        This call went out with no Authorization header while every other
+        call in this file carried one, which is why /add-supply was the
+        one unauthenticated write left in the supplies module.
+      */
+      const response = await axios.post(
+        "/add-supply",
+        {
+          item: data.name,
+          suppliesDataSetId: dataSetId,
+          lineId: lineId,
+          description: data.desc,
+          consumable: data.comsumable,
+        },
+        { headers: { Authorization: `Bearer ${auth.token}` } },
+      );
 
       if (response.status !== 200) {
         setError("root", { message: "Failed to add" });
