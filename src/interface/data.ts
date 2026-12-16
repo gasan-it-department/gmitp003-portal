@@ -1309,6 +1309,8 @@ export interface FillPositionInvitationProps {
   positionSlotId: string;
   step: number;
   submittedApplicationId?: string;
+  /** "full" → CS Form 212 PDS · "quick" → essentials-only short form. */
+  mode?: "full" | "quick";
 }
 
 export interface LineInvitationProps {

@@ -24,7 +24,6 @@ import {
   Briefcase,
   ClipboardList,
   Stethoscope,
-  Briefcase,
   ChevronRight,
   Sparkles,
   type LucideIcon,

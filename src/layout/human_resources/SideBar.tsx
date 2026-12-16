@@ -15,6 +15,7 @@ import {
   PanelLeftOpen,
   CalendarDays,
   Wallet,
+  QrCode,
 } from "lucide-react";
 import SIdeBarItem from "./SIdeBarItem";
 import SideBarProfile from "./SideBarProfile";
@@ -23,6 +24,7 @@ export const menuList = [
   { title: "Dashboard",    path: "dashboard",    Icon: Home,          children: [], accord: false },
   { title: "Announcement", path: "announcement", Icon: Megaphone,     children: [], accord: false },
   { title: "Employees",    path: "employee",     Icon: IdCardLanyard, children: [], accord: false },
+  { title: "Attendance",   path: "attendance",   Icon: QrCode,        children: [], accord: false },
   { title: "Applications", path: "application",  Icon: File,          children: [], accord: false },
   {
     title: "Management",
