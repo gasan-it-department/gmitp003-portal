@@ -23,6 +23,7 @@ import { useGeo } from "@/provider/GeoProvider";
 //
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import RoutingStatusBadge from "@/layout/e-sign/RoutingStatusBadge";
 import Modal from "@/components/custom/Modal";
 import {
   ArrowLeft,
@@ -36,12 +37,14 @@ import {
   AlertTriangle,
   Download,
   Archive,
+  Stamp,
 } from "lucide-react";
 
 // pdf.js worker — same setup as PlacementEditor.
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore
 import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import SignatureStamp from "@/layout/e-sign/SignatureStamp";
 pdfjs.GlobalWorkerOptions.workerSrc = pdfWorker as string;
 
 const COLORS = [
@@ -109,11 +112,33 @@ const DisseminationViewPage = () => {
         // Almost always means none of the slots are bound to this user.
         // Point them at the Claim button instead of leaving them stuck.
         alert(
-          "Nothing was signed — no slot is assigned to your account on this dissemination.\n\n" +
+          "Nothing was signed — no slot is assigned to your account on this routing.\n\n" +
             "If you see slots marked 'Unassigned' on the right rail, click 'Claim' on the one you want to sign, then click 'Sign all my fields' again.",
         );
+        return;
+      }
+      /*
+        A signature is only drawn where a box says to draw it. Signing a slot
+        that has none succeeds, is recorded, and shows nothing on the
+        document — which reads as "it said success but there is no
+        signature". Dispatch now refuses that arrangement, but routings sent
+        before it could still be in that state, so say it plainly rather than
+        reporting a success the document will not back up.
+      */
+      const nowhere = res.unstamped ?? [];
+      if (nowhere.length > 0) {
+        alert(
+          `Signed ${res.signed} slot(s), but ` +
+            `${nowhere.length === 1 ? "slot" : "slots"} ` +
+            `${nowhere.map((n) => `#${n}`).join(", ")} ` +
+            `${nowhere.length === 1 ? "has" : "have"} no signature box on ` +
+            `this document, so ${nowhere.length === 1 ? "it" : "they"} will ` +
+            `not appear anywhere on the page.\n\n` +
+            `Your signature IS recorded against the routing. Ask the sending ` +
+            `office to place a box for ${nowhere.length === 1 ? "that slot" : "those slots"}.`,
+        );
       } else if (res.completed) {
-        alert(`Signed ${res.signed} slot(s). All signatures collected — dissemination completed.`);
+        alert(`Signed ${res.signed} slot(s). All signatures collected — routing completed.`);
       }
     },
     onError: (e) => alert(surfaceErr(e)),
@@ -177,8 +202,6 @@ const DisseminationViewPage = () => {
   const signable = arrangements.filter(
     (a) => a.status === 0 && (a.userId === auth.userId || !a.userId),
   );
-  const mySlots = arrangements.filter((a) => a.userId === auth.userId);
-  const myPending = mySlots.filter((a) => a.status === 0);
   // Earlier-index slots that haven't been signed yet — used to warn (but
   // not block) the user when they sign out of the intended order.
   const lowestSignableIdx = signable.length
@@ -218,22 +241,10 @@ const DisseminationViewPage = () => {
             <span>{new Date(queue.timestamp).toLocaleString()}</span>
           </div>
         </div>
-        <Badge
-          variant="outline"
-          className={`ml-auto text-[10px] h-6 px-2 ${
-            queue.status === 2
-              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-              : queue.status === 1
-                ? "bg-blue-50 text-blue-700 border-blue-200"
-                : "bg-gray-100 text-gray-700 border-gray-200"
-          }`}
-        >
-          {queue.status === 2
-            ? "Completed"
-            : queue.status === 1
-              ? "Awaiting signatures"
-              : "Draft"}
-        </Badge>
+        {/* Same badge as the list, so a routing looks the same wherever
+            you meet it. The hand-rolled version this replaces had no case
+            for status 3, so a CANCELLED routing showed as "Draft". */}
+        <RoutingStatusBadge status={queue.status} className="ml-auto h-6" />
         {queue.status === 2 || (queue.status === 1 && arrangements.some((a) => a.status === 1)) ? (
           <>
             {queue.documents.map((d) => (
@@ -279,7 +290,7 @@ const DisseminationViewPage = () => {
             onClick={() => setConfirmOpen(true)}
             title={
               queue.status !== 1
-                ? "This dissemination is not awaiting signatures."
+                ? "This routing is not awaiting signatures."
                 : signable.length === 0
                   ? "Every pending slot is already assigned to someone else."
                   : ""
@@ -302,7 +313,7 @@ const DisseminationViewPage = () => {
         <section className="overflow-auto min-h-0 h-full bg-gray-100 p-4">
           {queue.documents.length === 0 ? (
             <div className="h-full flex items-center justify-center text-xs text-gray-500">
-              No documents attached to this dissemination.
+              No documents attached to this routing.
             </div>
           ) : (
             <div className="space-y-6">
@@ -326,6 +337,17 @@ const DisseminationViewPage = () => {
             <span className="text-xs font-semibold">
               Signatories ({arrangements.length})
             </span>
+            {/* Say the rule out loud. Somebody refused for being third in a
+                queue should already know why before they click. */}
+            {queue.sequential ? (
+              <Badge
+                variant="outline"
+                className="ml-auto text-[9px] h-5 px-1.5 bg-blue-50 text-blue-700 border-blue-200"
+                title="Each signatory waits for the one above them."
+              >
+                In order
+              </Badge>
+            ) : null}
           </div>
           <div className="flex-1 overflow-auto divide-y">
             {arrangements.length === 0 ? (
@@ -376,10 +398,18 @@ const DisseminationViewPage = () => {
                           <CheckCircle2 className="h-2.5 w-2.5 mr-0.5" /> Signed
                         </Badge>
                         {a.signedAt ? (
-                          <span className="text-[9px] text-gray-500 mt-0.5">
-                            {new Date(a.signedAt).toLocaleDateString(undefined, {
+                          // A date alone does not settle anything. Two people
+                          // signing the same afternoon, an order queried later
+                          // — the question is always WHEN, so show the time.
+                          <span
+                            className="text-[9px] text-gray-500 mt-0.5 tabular-nums"
+                            title={new Date(a.signedAt).toLocaleString()}
+                          >
+                            {new Date(a.signedAt).toLocaleString(undefined, {
                               month: "short",
                               day: "numeric",
+                              hour: "numeric",
+                              minute: "2-digit",
                             })}
                           </span>
                         ) : null}
@@ -434,7 +464,7 @@ const DisseminationViewPage = () => {
                 {earlierUnsigned
                   .map((a) => `#${a.index + 1} ${fullName(a.user)}`)
                   .join(", ")}
-                ). You can proceed anyway — the dissemination just won't be
+                ). You can proceed anyway — the routing just won't be
                 marked completed until everyone has signed.
               </div>
             </div>
@@ -443,7 +473,7 @@ const DisseminationViewPage = () => {
             <AlertTriangle className="h-3.5 w-3.5 text-gray-500 mt-0.5 shrink-0" />
             <div>
               Your active e-signature will be stamped on every pending field
-              assigned to you on this dissemination. This action can't be undone.
+              assigned to you on this routing. This action can't be undone.
             </div>
           </div>
           <div className="text-[11px]">
@@ -470,6 +500,8 @@ const DocumentBlock = ({
   myUserId: string;
 }) => {
   const auth = useAuth();
+  const nav = useNavigate();
+  const { lineId } = useParams();
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [numPages, setNumPages] = useState(0);
 
@@ -505,6 +537,22 @@ const DocumentBlock = ({
         <span className="text-xs font-semibold truncate">
           {doc.title || doc.file?.fileName || "Untitled document"}
         </span>
+        <Button
+          variant="outline"
+          size="sm"
+          className="ml-auto h-6 px-2 text-[10px] shrink-0"
+          onClick={() =>
+            nav(
+              `/${lineId}/documents/receive-stamp/${doc.id}?name=` +
+                encodeURIComponent(
+                  doc.title || doc.file?.fileName || "document",
+                ),
+            )
+          }
+          title="Put your receiving stamp on this document"
+        >
+          <Stamp className="h-3 w-3 mr-1" /> Receive stamp
+        </Button>
       </div>
       <div className="p-4 flex justify-center">
         {!pdfUrl ? (
@@ -583,10 +631,11 @@ const PagePreview = ({
           const c = colorFor(slot);
           const isSigned = arr?.status === 1;
           const isMineSlot = arr?.userId === myUserId;
-          const sigImg =
+          const sigRow =
             isSigned && arr?.userId
-              ? view.signaturesByUser[arr.userId]?.dataUrl
+              ? view.signaturesByUser[arr.userId]
               : null;
+          const sigImg = sigRow?.dataUrl ?? null;
 
           return (
             <div
@@ -628,10 +677,11 @@ const PagePreview = ({
               {isSigned ? (
                 <>
                   {sigImg ? (
-                    <img
+                    // Same placement the PDF uses, so what is on screen is
+                    // what comes out of the download.
+                    <SignatureStamp
                       src={sigImg}
-                      alt="signature"
-                      className="w-full h-full object-contain"
+                      placement={sigRow?.placement ?? null}
                     />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center text-[10px] text-emerald-700 font-semibold italic px-1 text-center">

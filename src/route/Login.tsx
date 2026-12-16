@@ -95,8 +95,11 @@ const Login = () => {
         //   setOnOpen(1);
         //   return;
         // }
-        setCookie(`auth_token-${response.data.data.id}`, token, 1);
+        setCookie(`auth_token-${response.data.data.id}`, token, 8);
         localStorage.setItem("user", response.data.data.id);
+        // Remember the line so the root page ("/") can send a still-signed-in
+        // user straight to their control panel on the next visit.
+        localStorage.setItem("line", response.data.data.line);
         navigate(`/${response.data.data.line}`);
       } else {
         throw new Error("Login failed");
@@ -263,7 +266,9 @@ const Login = () => {
           </Form>
         </CardContent>
 
-        <CardFooter className="pt-2 pb-8 md:pb-6 px-6 md:px-6">
+        {/* flex-col: CardFooter is a flex ROW by default, which shoved the
+            mobile security note into a skinny column BESIDE the button. */}
+        <CardFooter className="flex-col pt-2 pb-8 md:pb-6 px-6 md:px-6">
           <Button
             disabled={isSubmitting}
             onClick={handleSubmit(handle)}

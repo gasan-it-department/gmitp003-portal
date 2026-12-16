@@ -30,6 +30,7 @@ export interface AttendanceEvent {
   endAt?: string | null;
   status: "open" | "closed";
   fields: string[];
+  entries: string[];
   createdById?: string | null;
   createdAt: string;
   attendees?: number;
@@ -40,10 +41,15 @@ export interface AttendanceEvent {
 export interface AttendanceRecordRow {
   id: string;
   userId: string;
+  /** Who the row is FOR — always present, whatever columns the sheet captures. */
+  attendee: string;
+  entry: string;
   timestamp: string;
   remarks?: string | null;
   profilePicture?: string | null;
+  office?: string | null;
   scannedBy?: string | null;
+  scannedById?: string | null;
   values: Record<string, string>;
 }
 
@@ -75,6 +81,8 @@ export const createAttendanceEvent = async (
     startAt?: string;
     endAt?: string;
     fields: string[];
+    /** Scan entries HR set up, in order. Empty = a single default entry. */
+    entries?: string[];
   },
 ) => {
   const res = await axios.post("/attendance/event", body, {
@@ -117,6 +125,7 @@ export const updateAttendanceEvent = async (
     endAt: string | null;
     status: "open" | "closed";
     fields: string[];
+    entries: string[];
   }>,
 ) => {
   const res = await axios.patch(`/attendance/event/${eventId}`, body, {
@@ -132,11 +141,64 @@ export const deleteAttendanceEvent = async (token: string, eventId: string) => {
   return res.data as { message: string };
 };
 
+// ─── Live scanning (web camera) ─────────────────────────────────────
+// The same endpoint the mobile scanner posts to, gated by
+// attendanceMobileAuth: super-admin, the line's HRMO, or an explicit grant.
+// It accepts the raw scanned code, so one round trip both records the person
+// and answers with everything the result toast needs.
+export interface ScanConfirmation {
+  record?: { id: string } | null;
+  fullName?: string | null;
+  /** Which scan entry the row landed on. */
+  entry?: string;
+  /** True when this scan fell inside the person's cool-down for this entry —
+   *  nothing was written, and `record` is the row already there. */
+  duplicate?: boolean;
+  /** DISTINCT people on the whole sheet. */
+  attendees?: number;
+  /** DISTINCT people in this entry alone — what HR watches per session. */
+  entryCount?: number;
+  /** When this person may scan into this entry again (ISO). */
+  nextAllowedAt?: string | null;
+  /** The cool-down the server is enforcing, in ms. */
+  cooldownMs?: number;
+}
+
+export const confirmAttendanceScan = async (
+  token: string,
+  eventId: string,
+  code: string,
+  entry?: string,
+) => {
+  const res = await axios.post(
+    "/attendance/confirm",
+    { eventId, code, entry, scannedAt: new Date().toISOString() },
+    { headers: jsonHeaders(token) },
+  );
+  return res.data as ScanConfirmation;
+};
+
 // ─── Records ───────────────────────────────────────────────────────
+export interface AttendanceRecordFilters {
+  page?: number;
+  search?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  departmentId?: string;
+  /** One of the sheet's scan entries, e.g. "AM Out". */
+  entry?: string;
+}
+
+export interface AttendanceOffice {
+  id: string;
+  name: string;
+  count: number;
+}
+
 export const attendanceRecords = async (
   token: string,
   eventId: string,
-  params: { page?: number; search?: string } = {},
+  params: AttendanceRecordFilters = {},
 ) => {
   const res = await axios.get(`/attendance/event/${eventId}/records`, {
     headers: jsonHeaders(token),
@@ -144,6 +206,9 @@ export const attendanceRecords = async (
   });
   return res.data as {
     columns: AttendanceColumn[];
+    /** The sheet's scan entries, in HR's order. */
+    entries: string[];
+    departments: AttendanceOffice[];
     records: AttendanceRecordRow[];
     total: number;
     page: number;
@@ -166,9 +231,12 @@ export const exportAttendance = async (
   token: string,
   eventId: string,
   fallbackName = "Attendance",
+  /** Same filters as the table — the export mirrors what's on screen. */
+  filters: Omit<AttendanceRecordFilters, "page"> = {},
 ) => {
   const res = await axios.get(`/attendance/event/${eventId}/export`, {
     headers: jsonHeaders(token),
+    params: filters,
     responseType: "blob",
   });
 

@@ -30,7 +30,7 @@ const surfaceErr = (err: unknown, fallback = "Something went wrong") => {
 //
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
+import RoutingStatusBadge from "@/layout/e-sign/RoutingStatusBadge";
 import Modal from "@/components/custom/Modal";
 import {
   Form,
@@ -57,6 +57,7 @@ import {
   Loader2,
   Inbox,
   Ban,
+  Check,
 } from "lucide-react";
 
 const NewSchema = zod.object({
@@ -71,16 +72,6 @@ interface Props {
   lineId: string;
 }
 
-const STATUS: Record<number, { label: string; cls: string }> = {
-  0: { label: "Draft", cls: "bg-gray-100 text-gray-700 border-gray-200" },
-  1: { label: "Active", cls: "bg-blue-50 text-blue-700 border-blue-200" },
-  2: {
-    label: "Completed",
-    cls: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  },
-  3: { label: "Cancelled", cls: "bg-rose-50 text-rose-700 border-rose-200" },
-};
-
 const LIMIT = "20";
 
 const DisseminationOutbox = ({ roomId, userId, token, lineId }: Props) => {
@@ -90,7 +81,13 @@ const DisseminationOutbox = ({ roomId, userId, token, lineId }: Props) => {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [removeId, setRemoveId] = useState<string | null>(null);
-  const [cancelTarget, setCancelTarget] = useState<{ id: string; title: string } | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<{
+    id: string;
+    title: string;
+    /** Whether signatures were actually collected — the dialog reads
+     *  quite differently for a memo nobody signed. */
+    signed: boolean;
+  } | null>(null);
   const [cancelReason, setCancelReason] = useState("");
 
   const { ref } = useInView({
@@ -249,20 +246,30 @@ const DisseminationOutbox = ({ roomId, userId, token, lineId }: Props) => {
           <div className="h-40 flex flex-col items-center justify-center text-center">
             <Inbox className="h-6 w-6 text-gray-300 mb-2" />
             <div className="text-xs font-medium text-gray-700">
-              No disseminations yet
+              Nothing routed yet
             </div>
             <div className="text-[10px] text-gray-500">
               Click <span className="font-semibold">Initiate</span> to start a
-              new dissemination.
+              new routing.
             </div>
           </div>
         ) : (
           <div className="border rounded-lg bg-white overflow-hidden divide-y">
             {rows.map((r) => {
-              const s = STATUS[r.status] ?? STATUS[0];
               const docs = r._count?.documents ?? 0;
               const sigs = r._count?.signatotyArrangement ?? 0;
               const tgts = r._count?.targetRooms ?? 0;
+              // How many of those offices have actually said they have it.
+              // Delivery is the system's word; this is theirs.
+              const got = (r.targetRooms ?? []).filter(
+                (t: any) => t.acknowledgedAt,
+              ).length;
+              /*
+                The number the sender actually wants at 4pm on a Friday:
+                how many offices have said nothing. Only meaningful once it
+                has gone out — a draft has not asked anybody anything.
+              */
+              const waiting = r.status >= 1 ? Math.max(0, tgts - got) : 0;
               return (
                 <div
                   key={r.id}
@@ -278,18 +285,40 @@ const DisseminationOutbox = ({ roomId, userId, token, lineId }: Props) => {
                       <span className="text-xs font-medium text-gray-900 truncate">
                         {r.title || "(no subject)"}
                       </span>
-                      <Badge
-                        variant="outline"
-                        className={`text-[10px] h-5 px-1.5 ${s.cls}`}
-                      >
-                        {s.label}
-                      </Badge>
+                      <RoutingStatusBadge status={r.status} />
+                      {r.status === 0 ? (
+                        <span
+                          className="shrink-0 rounded-full bg-amber-500 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white"
+                          title="Started but never sent — nobody has received this"
+                        >
+                          Never sent
+                        </span>
+                      ) : null}
                     </div>
                     <div className="mt-0.5 text-[10px] text-gray-500 flex items-center gap-3">
                       <span className="flex items-center gap-1">
                         <Send className="h-3 w-3" />
-                        {tgts} target{tgts === 1 ? "" : "s"}
+                        {tgts} recipient{tgts === 1 ? "" : "s"}
                       </span>
+                      <span
+                        className={`flex items-center gap-1 ${
+                          got > 0 ? "text-emerald-700 font-medium" : ""
+                        }`}
+                        title="Offices that confirmed they have the document"
+                      >
+                        <Check className="h-3 w-3" />
+                        {got} received
+                      </span>
+                      {waiting ? (
+                        <span
+                          className="flex items-center gap-1 rounded-full bg-amber-500 px-1.5 py-0.5 text-[9px] font-bold text-white"
+                          title={`${waiting} office${
+                            waiting === 1 ? " has" : "s have"
+                          } not confirmed receipt yet`}
+                        >
+                          {waiting} not confirmed
+                        </span>
+                      ) : null}
                       <span className="flex items-center gap-1">
                         <FileText className="h-3 w-3" />
                         {docs} doc{docs === 1 ? "" : "s"}
@@ -316,7 +345,7 @@ const DisseminationOutbox = ({ roomId, userId, token, lineId }: Props) => {
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
-                  ) : r.status === 1 ? (
+                  ) : r.status === 1 || (r.status === 2 && sigs === 0) ? (
                     <Button
                       variant="ghost"
                       size="sm"
@@ -326,9 +355,14 @@ const DisseminationOutbox = ({ roomId, userId, token, lineId }: Props) => {
                         setCancelTarget({
                           id: r.id,
                           title: r.title ?? "(no subject)",
+                          signed: sigs > 0,
                         });
                       }}
-                      title="Cancel and notify signatories"
+                      title={
+                        sigs === 0
+                          ? "Recall and notify the recipients"
+                          : "Cancel and notify signatories"
+                      }
                     >
                       <Ban className="h-3.5 w-3.5" />
                     </Button>
@@ -348,7 +382,7 @@ const DisseminationOutbox = ({ roomId, userId, token, lineId }: Props) => {
 
       {/* Initiate modal */}
       <Modal
-        title="New Dissemination"
+        title="Route a Document"
         onOpen={onOpen === 1}
         setOnOpen={() => setOnOpen(0)}
         onFunction={form.handleSubmit((d) => createMu.mutate(d))}
@@ -366,7 +400,7 @@ const DisseminationOutbox = ({ roomId, userId, token, lineId }: Props) => {
                 <FormLabel className="text-xs">Subject</FormLabel>
                 <FormControl>
                   <Input
-                    placeholder="Enter dissemination subject"
+                    placeholder="Enter document subject"
                     className="h-8 text-xs"
                     {...field}
                   />
@@ -380,10 +414,12 @@ const DisseminationOutbox = ({ roomId, userId, token, lineId }: Props) => {
 
       {/* Remove confirm */}
       <Modal
-        title="Remove draft dissemination?"
+        title="Remove this draft?"
         onOpen={!!removeId}
         setOnOpen={() => setRemoveId(null)}
-        onFunction={() => removeId && removeMu.mutate(removeId)}
+        onFunction={() => {
+          if (removeId) removeMu.mutate(removeId);
+        }}
         footer={true}
         loading={removeMu.isPending}
         yesTitle="Remove"
@@ -397,22 +433,22 @@ const DisseminationOutbox = ({ roomId, userId, token, lineId }: Props) => {
       {/* Cancel confirm — for dispatched (active) queues. Notifies every
           signatory and member of the targeted rooms. */}
       <Modal
-        title="Cancel this dissemination?"
+        title="Cancel this routing?"
         onOpen={!!cancelTarget}
         setOnOpen={() => {
           setCancelTarget(null);
           setCancelReason("");
         }}
-        onFunction={() =>
-          cancelTarget &&
+        onFunction={() => {
+          if (!cancelTarget) return;
           cancelMu.mutate({
             queueRoomId: cancelTarget.id,
             reason: cancelReason.trim() || undefined,
-          })
-        }
+          });
+        }}
         footer={true}
         loading={cancelMu.isPending}
-        yesTitle="Cancel dissemination"
+        yesTitle="Cancel routing"
         className=""
       >
         <div className="space-y-2 text-xs text-gray-700">
@@ -423,15 +459,31 @@ const DisseminationOutbox = ({ roomId, userId, token, lineId }: Props) => {
             </span>{" "}
             will:
             <ul className="list-disc pl-4 mt-1 space-y-0.5">
-              <li>Mark the queue and all target rows as cancelled.</li>
-              <li>
-                Send a real-time notification to every signatory and member
-                of each targeted room.
-              </li>
-              <li>
-                Stop accepting new signatures — existing signatures stay
-                on record for audit.
-              </li>
+              <li>Mark the routing and every recipient as cancelled.</li>
+              {cancelTarget?.signed === false ? (
+                <>
+                  <li>
+                    Notify every office that already received it, including
+                    any copy furnished.
+                  </li>
+                  <li>
+                    Leave it visible in their inbox as cancelled. It was
+                    delivered the moment you dispatched it, so this is a
+                    recall notice, not an undo.
+                  </li>
+                </>
+              ) : (
+                <>
+                  <li>
+                    Send a real-time notification to every signatory and
+                    member of each targeted room.
+                  </li>
+                  <li>
+                    Stop accepting new signatures — existing signatures stay
+                    on record for audit.
+                  </li>
+                </>
+              )}
             </ul>
           </div>
           <div>

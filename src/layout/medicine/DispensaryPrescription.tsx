@@ -85,9 +85,26 @@ const DispensaryPrescription = ({ id, token, setStatus }: Props) => {
             Prescription Details
           </h2>
         </div>
-        <Badge variant="outline" className="text-xs">
-          {data.refNumber}
-        </Badge>
+        <div className="flex items-center gap-1.5">
+          {(data as { external?: boolean }).external && (
+            <Badge
+              variant="outline"
+              className="text-[10px] bg-amber-50 text-amber-700 border-amber-300"
+              title={
+                (data as { externalSource?: string | null }).externalSource ??
+                "External prescription (private doctor / another RHU)"
+              }
+            >
+              EXTERNAL
+              {(data as { externalSource?: string | null }).externalSource
+                ? ` — ${(data as { externalSource?: string | null }).externalSource}`
+                : ""}
+            </Badge>
+          )}
+          <Badge variant="outline" className="text-xs">
+            {data.refNumber}
+          </Badge>
+        </div>
       </div>
 
       {/* Info Grid - Compact */}
@@ -115,7 +132,7 @@ const DispensaryPrescription = ({ id, token, setStatus }: Props) => {
           <span className="text-xs">
             Prescribed by:{" "}
             <span className="font-medium text-gray-700">
-              {data.processBy.lastName}, {data.processBy.firstName}
+              {data.processBy?.lastName}, {data.processBy?.firstName}
             </span>
           </span>
         </div>
@@ -144,7 +161,7 @@ const DispensaryPrescription = ({ id, token, setStatus }: Props) => {
                 Barangay
               </label>
               <p className="text-sm text-gray-700 mt-0.5">
-                {data.barangay.name}
+                {data.barangay?.name ?? "—"}
               </p>
             </div>
             <div>
@@ -152,7 +169,7 @@ const DispensaryPrescription = ({ id, token, setStatus }: Props) => {
                 Municipal
               </label>
               <p className="text-sm text-gray-700 mt-0.5">
-                {data.municipal.name}
+                {data.municipal?.name ?? "—"}
               </p>
             </div>
             <div>
@@ -160,7 +177,7 @@ const DispensaryPrescription = ({ id, token, setStatus }: Props) => {
                 Province
               </label>
               <p className="text-sm text-gray-700 mt-0.5">
-                {data.province.name}
+                {data.province?.name ?? "—"}
               </p>
             </div>
             <div className="sm:col-span-2">
@@ -181,7 +198,9 @@ const DispensaryPrescription = ({ id, token, setStatus }: Props) => {
         <div>
           <p className="text-xs font-medium text-blue-900">Complete Address</p>
           <p className="text-xs text-blue-700 mt-0.5">
-            {data.barangay.name}, {data.municipal.name}, {data.province.name}
+            {[data.barangay?.name, data.municipal?.name, data.province?.name]
+              .filter(Boolean)
+              .join(", ") || "No address on record"}
           </p>
         </div>
       </div>

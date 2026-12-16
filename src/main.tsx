@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
 import App from "./App.tsx";
+import HrImpersonationBanner from "./layout/HrImpersonationBanner.tsx";
 //
 import { BrowserRouter, Route, Routes } from "react-router";
 import Login from "./route/Login.tsx";
@@ -17,13 +18,26 @@ import ModuleGuard from "@/layout/ModuleGuard";
 import AccessDenied from "@/route/AccessDenied.tsx";
 import HrEmployee from "./route/human_resources/Employee.tsx";
 import HrApplication from "./route/human_resources/Application.tsx";
+import Provisional from "./route/human_resources/Provisional.tsx";
+import Archived from "./route/human_resources/Archived.tsx";
+import Tools from "./route/human_resources/Tools.tsx";
+import BackgroundRemover from "./route/human_resources/BackgroundRemover.tsx";
+import IdCardMaker from "./route/human_resources/IdCardMaker.tsx";
+import IdCardIssue from "./route/human_resources/IdCardIssue.tsx";
+import IdCardBatch from "./route/human_resources/IdCardBatch.tsx";
+import VerifyId from "./route/VerifyId.tsx";
 import AddEmployee from "./route/human_resources/AddEmployee.tsx";
 import Invite from "./route/human_resources/Invite.tsx";
 import SalaryGrade from "./route/human_resources/SalaryGrade.tsx";
 import SalaryGradeDetail from "./route/human_resources/SalaryGradeDetail.tsx";
+import StepIncrement from "./route/human_resources/StepIncrement.tsx";
+import StepIncrementDetail from "./route/human_resources/StepIncrementDetail.tsx";
 import Leaves from "./route/human_resources/Leaves.tsx";
 import Attendance from "./route/human_resources/Attendance.tsx";
 import AttendanceDetail from "./route/human_resources/AttendanceDetail.tsx";
+import MessageQueue from "./route/human_resources/MessageQueue.tsx";
+import MessageBatchDetail from "./route/human_resources/MessageBatchDetail.tsx";
+import ProvisionalPositionPersonnel from "./route/human_resources/ProvisionalPositionPersonnel.tsx";
 import Payroll from "./route/human_resources/Payroll.tsx";
 import ServicesIndex from "./route/services/ServicesIndex.tsx";
 import Complaints from "./route/services/Complaints.tsx";
@@ -78,6 +92,9 @@ import EsignHome from "./route/e-sign/Main.tsx";
 import Document from "./route/human_resources/Document.tsx";
 import EsignIndex from "./route/e-sign/Index.tsx";
 import EsignHomePannel from "./route/e-sign/HomePannel.tsx";
+import OfficeMembers from "./route/e-sign/OfficeMembers.tsx";
+import DocumentReceiving from "./route/e-sign/Receiving.tsx";
+import DocumentsMobileAccess from "./route/e-sign/MobileAccess.tsx";
 import Dissemination from "./route/e-sign/Dissemination.tsx";
 import DisseminationIndex from "./route/e-sign/DisseminationIndex.tsx";
 import NewDisseminationRoom from "./route/e-sign/NewDisseminationRoom.tsx";
@@ -91,6 +108,8 @@ import Archive from "./route/e-sign/Archive.tsx";
 import AcrhiveNewDocs from "./route/e-sign/AcrhiveNewDocs.tsx";
 import RoomDetails from "./layout/human_resources/document/RoomDetails.tsx";
 import ManageSignature from "./route/e-sign/ManageSignature.tsx";
+import ManageReceiveStamp from "./route/e-sign/ManageReceiveStamp.tsx";
+import StampDocument from "./route/e-sign/StampDocument.tsx";
 import ArchiveDetail from "./route/e-sign/ArchiveDetail.tsx";
 //Patients
 import PatientsIndex from "./route/patients/Index.tsx";
@@ -108,6 +127,8 @@ import StorageConfig from "./route/medicine/StorageConfig.tsx";
 import StorageMedUpdate from "./layout/medicine/StorageMedUpdate.tsx";
 import History from "./route/medicine/History.tsx";
 import PrescriptionData from "./route/medicine/PrescriptionData.tsx";
+import DispenseDetail from "./route/medicine/DispenseDetail.tsx";
+import MedicineInsights from "./route/medicine/Insights.tsx";
 import MedicineExpiration from "./route/medicine/Expiration.tsx";
 //Prescribe
 import PrescribeIndex from "./route/prescribe/Index.tsx";
@@ -120,6 +141,9 @@ import AdminHome from "./layout/admin/Home.tsx";
 import { Toaster } from "./components/ui/sonner.tsx";
 import AdminRouter from "./provider/AdminRouter.tsx";
 import Test from "./route/Test.tsx";
+import RootRedirect from "./route/RootRedirect.tsx";
+import PrivacyPolicy from "./route/PrivacyPolicy.tsx";
+import VerifyDocument from "./route/VerifyDocument.tsx";
 import PurchaseRequest from "./layout/supplies/PurchaseRequest.tsx";
 import DispenseRecordData from "./layout/supplies/DispenseRecordData.tsx";
 import UserDispenseRecord from "./layout/supplies/UserDispenseRecord.tsx";
@@ -129,6 +153,7 @@ import PositionDetail from "./route/human_resources/PositionDetail.tsx";
 import PositionSelectApplicant from "./route/human_resources/PositionSelectApplicant.tsx";
 import ReuqestDetail from "./layout/human_resources/document/ReuqestDetail.tsx";
 import DocumentRoomProvider from "./provider/DocumentRoomProvider.tsx";
+import MyProfile from "./route/profile/MyProfile";
 
 const queryClient = new QueryClient();
 
@@ -137,6 +162,9 @@ createRoot(document.getElementById("root")!).render(
     <QueryClientProvider client={queryClient}>
       <UserProvider>
         <BrowserRouter>
+          {/* Super-admin impersonation strip. Outside <Routes> so it shows
+              on every page of the borrowed session, the HR module included. */}
+          <HrImpersonationBanner />
           <Routes>
             <Route
               path="line/register/user/:lineId/:lineInvitationId/:unitPosId/:sgId"
@@ -156,6 +184,9 @@ createRoot(document.getElementById("root")!).render(
               element={<PositionInvitation />}
             />
             <Route path="/auth" element={<Login />} />
+            {/* Public privacy policy — required by the app stores; reviewers
+                must reach it without signing in. */}
+            <Route path="/privacy" element={<PrivacyPolicy />} />
             <Route path="/admin-login" element={<AdminLogin />} />
             <Route path="/admin-panel" element={<AdminRouter />}>
               <Route index={true} element={<AdminPanel />} />
@@ -170,6 +201,10 @@ createRoot(document.getElementById("root")!).render(
             />
             <Route path="/invitation/:invitationId" element={<InviteLink />} />
             <Route path="/job-post/:municipalId" element={<JobPost />} />
+            <Route path="/verify-id" element={<VerifyId />} />
+            {/* Public document verifier — a supplier/auditor/citizen handed a
+                signed document must be able to check it with no account. */}
+            <Route path="/verify-document" element={<VerifyDocument />} />
             <Route path="/public" element={<TempAuthProvider />}>
               <Route
                 path="application/:applicationId"
@@ -189,7 +224,10 @@ createRoot(document.getElementById("root")!).render(
                 </Unauthorized>
               }
             >
-              <Route path="/" element={<Test />} />
+              {/* Signed-in users land on their line's panel — Test moved
+                  to /test (kept, just not the landing page). */}
+              <Route path="/" element={<RootRedirect />} />
+              <Route path="/test" element={<Test />} />
               <Route path="/access-denied" element={<AccessDenied />} />
               <Route path="/:lineId" element={<App />}>
                 <Route index={true} element={<SupplyIndex />} />
@@ -201,6 +239,11 @@ createRoot(document.getElementById("root")!).render(
               <Route path="/:lineId/admin" element={<AdminPage />}>
                 <Route index={true} element={<AdminHome />} />
               </Route>
+              {/* A person's own profile, and their own PDS. Like Services,
+                  open to every line user with no module gate — everybody
+                  has a profile whether or not they are enrolled in
+                  anything. */}
+              <Route path="/:lineId/profile" element={<MyProfile />} />
               {/* Services portal — open to every line user, no module gate */}
               <Route path="/:lineId/services" element={<ServicesIndex />}>
                 <Route path="complaints" element={<Complaints />} />
@@ -319,11 +362,16 @@ createRoot(document.getElementById("root")!).render(
                 <Route index={true} element={<StorageList />} />
                 <Route path="storage/:storageId" element={<Storage />} />
                 <Route path="config" element={<StorageConfig />} />
+                <Route path="insights" element={<MedicineInsights />} />
                 <Route path="logs" element={<History />} />
                 <Route path="expiration" element={<MedicineExpiration />} />
                 <Route
                   path="prescription/:prescriptionId"
                   element={<PrescriptionData />}
+                />
+                <Route
+                  path="dispense/:dispenseId"
+                  element={<DispenseDetail />}
                 />
                 <Route
                   path="storage/:storageId/update"
@@ -347,6 +395,20 @@ createRoot(document.getElementById("root")!).render(
                 <Route path="employee" element={<HrEmployee />} />
                 <Route path="employee/:employeeId" element={<UserProfile />} />
                 <Route path="employees/add" element={<AddEmployee />} />
+                <Route path="provisional" element={<Provisional />} />
+                <Route
+                  path="provisional/position/:positionId"
+                  element={<ProvisionalPositionPersonnel />}
+                />
+                <Route path="archived" element={<Archived />} />
+                <Route path="tools" element={<Tools />} />
+                <Route
+                  path="tools/background-remover"
+                  element={<BackgroundRemover />}
+                />
+                <Route path="tools/id-card" element={<IdCardMaker />} />
+                <Route path="tools/id-card/issue" element={<IdCardIssue />} />
+                <Route path="tools/id-card/batch" element={<IdCardBatch />} />
                 <Route path="application" element={<HrApplication />} />
                 <Route path="module" element={<ModuleHome />} />
                 <Route
@@ -366,10 +428,20 @@ createRoot(document.getElementById("root")!).render(
                   path="salary/:salaryGradeId"
                   element={<SalaryGradeDetail />}
                 />
+                <Route path="step-increments" element={<StepIncrement />} />
+                <Route
+                  path="step-increments/:employeeId"
+                  element={<StepIncrementDetail />}
+                />
                 <Route path="leaves" element={<Leaves />} />
                 <Route path="attendance" element={<Attendance />} />
+                <Route path="messages" element={<MessageQueue />} />
                 <Route
-                  path="attendance:eventId"
+                  path="messages/:batchId"
+                  element={<MessageBatchDetail />}
+                />
+                <Route
+                  path="attendance/:eventId"
                   element={<AttendanceDetail />}
                 />
                 <Route path="payroll" element={<Payroll />} />
@@ -401,11 +473,6 @@ createRoot(document.getElementById("root")!).render(
                 />
                 <Route path="job-post/:jobPostId" element={<JobPostData />} />
               </Route>
-              <Route path="/:lineId/peso" element={<PesoIndex />}>
-                <Route index={true} element={<PesoHome />} />
-                <Route path="post" element={<PesoJobForm />} />
-                <Route path="post/:pesoJobId" element={<PesoJobForm />} />
-              </Route>
               <Route
                 path="/:lineId/peso"
                 element={
@@ -431,9 +498,21 @@ createRoot(document.getElementById("root")!).render(
                 }
               >
                 <Route index={true} element={<EsignHomePannel />} />
+                <Route path="receiving" element={<DocumentReceiving />} />
+                <Route path="mobile-access" element={<DocumentsMobileAccess />} />
                 <Route path="archive" element={<Archive />} />
                 <Route path="archive/:archiveId" element={<ArchiveDetail />} />
                 <Route path="manage-signature" element={<ManageSignature />} />
+                <Route
+                  path="receive-stamp"
+                  element={<ManageReceiveStamp />}
+                />
+                {/* Stamping one document: page picker + drag the stamp on. */}
+                <Route
+                  path="receive-stamp/:documentId"
+                  element={<StampDocument />}
+                />
+                <Route path="members" element={<OfficeMembers />} />
                 <Route path="self-sign" element={<SelfSign />} />
                 <Route path="self-sign/:docId" element={<SelfSignEditor />} />
                 <Route path="archive/new" element={<AcrhiveNewDocs />} />

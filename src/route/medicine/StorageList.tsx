@@ -34,11 +34,14 @@ import { Kbd, KbdGroup } from "@/components/ui/kbd";
 
 import SelectUnit from "@/layout/medicine/SelectUnit";
 import Notification from "@/layout/medicine/Notification";
+import MedicineSearch from "@/layout/medicine/MedicineSearch";
+import DirectDispense from "@/layout/medicine/DirectDispense";
 import StorageItem from "@/layout/medicine/item/StorageItem";
 import MedicineDashboard from "@/layout/medicine/MedicineDashboard";
 
 import {
   Logs,
+  HandHeart,
   ChevronRight,
   ChevronLeft,
   Search,
@@ -48,6 +51,7 @@ import {
   Plus,
   Bell,
   Loader2,
+  ChartColumnBig,
 } from "lucide-react";
 
 import type {
@@ -150,6 +154,11 @@ const StorageList = () => {
     setOnOpen((o) => (o === 2 ? 0 : 2));
   });
 
+  hotkeys("ctrl+j", (e) => {
+    e.preventDefault();
+    setOnOpen((o) => (o === 3 ? 0 : 3));
+  });
+
   const allStorages = data?.pages.flatMap((item) => item.list) || [];
 
   return (
@@ -195,6 +204,44 @@ const StorageList = () => {
                   </TooltipTrigger>
                   <TooltipContent className="text-[10px]">
                     Search Medicine (Ctrl+K)
+                  </TooltipContent>
+                </Tooltip>
+
+                <Tooltip delayDuration={500}>
+                  <TooltipTrigger asChild>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setOnOpen(3)}
+                      className="h-7 text-[10px] gap-1.5"
+                    >
+                      <HandHeart className="h-3 w-3" />
+                      <span className="hidden sm:inline">Direct Dispense</span>
+                      <KbdGroup className="hidden md:flex">
+                        <Kbd className="text-[9px]">Ctrl</Kbd>
+                        <Kbd className="text-[9px]">J</Kbd>
+                      </KbdGroup>
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent className="text-[10px]">
+                    Dispense without a prescription (Ctrl+J)
+                  </TooltipContent>
+                </Tooltip>
+
+                <Tooltip delayDuration={500}>
+                  <TooltipTrigger asChild>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => nav(`insights`)}
+                      className="h-7 text-[10px] gap-1.5"
+                    >
+                      <ChartColumnBig className="h-3 w-3" />
+                      <span className="hidden sm:inline">Dashboard</span>
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent className="text-[10px]">
+                    Dispensing dashboard — what to buy more of
                   </TooltipContent>
                 </Tooltip>
 
@@ -339,15 +386,40 @@ const StorageList = () => {
           )}
         </div>
 
-        {/* Search Modal */}
+        {/* Search Modal — any medicine-module user can look up a medicine's
+            stock & storages; editing stays gated by Dispense & Stock Access. */}
         <Modal
           title="Search Medicine"
-          children={undefined}
           onOpen={onOpen === 2}
           className="max-w-2xl mx-3 sm:mx-auto"
           setOnOpen={() => setOnOpen(0)}
           cancelTitle="Close"
-        />
+        >
+          {onOpen === 2 && (
+            <MedicineSearch
+              token={auth.token as string}
+              lineId={lineId as string}
+              onClose={() => setOnOpen(0)}
+            />
+          )}
+        </Modal>
+
+        {/* Direct Dispense Modal — walk-in release without a prescription;
+            scanner-friendly, storage access strictly enforced server-side. */}
+        <Modal
+          title="Direct Dispense (no prescription)"
+          onOpen={onOpen === 3}
+          className="max-w-2xl mx-3 sm:mx-auto"
+          setOnOpen={() => setOnOpen(0)}
+          cancelTitle="Close"
+        >
+          {onOpen === 3 && (
+            <DirectDispense
+              token={auth.token as string}
+              lineId={lineId as string}
+            />
+          )}
+        </Modal>
 
         {/* Add Storage Modal */}
         <Modal

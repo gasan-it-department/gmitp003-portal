@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/input-group";
 import StorageMedItem from "./item/StorageMedItem";
 import PrintMedicineReport from "./PrintMedicineReport";
-import { Search, PenLine, Loader2, Package } from "lucide-react";
+import { Search, PenLine, Loader2, Package, Lock } from "lucide-react";
 
 import type { Medicine, ProtectedRouteProps } from "@/interface/data";
 
@@ -36,6 +36,9 @@ interface ListProps {
   list: Medicine[];
   lastCursor: string | null;
   hasMore: boolean;
+  // creator OR Dispense & Stock Access holder for THIS storage. Governs whether
+  // the write controls (Update / Edit / Transfer) are shown. Server re-checks.
+  canWrite?: boolean;
 }
 
 const StorageMedList = ({ storageId, auth, lineId }: Props) => {
@@ -84,6 +87,11 @@ const StorageMedList = ({ storageId, auth, lineId }: Props) => {
   const allMedicines = data?.pages.flatMap((page) => page.list) || [];
   const totalCount = allMedicines.length;
 
+  // Only the storage's creator or a Dispense & Stock Access holder may write.
+  // Default to true until the flag arrives so we never falsely hide controls
+  // from a legit user; the server is the real boundary either way.
+  const canWrite = data?.pages?.[0]?.canWrite !== false;
+
   return (
     <div className="w-full h-full flex flex-col">
 
@@ -114,14 +122,24 @@ const StorageMedList = ({ storageId, auth, lineId }: Props) => {
             />
           </InputGroup>
           <PrintMedicineReport storageId={storageId as string} />
-          <Button
-            onClick={() => nav(`update`)}
-            size="sm"
-            className="h-7 text-[10px] gap-1.5 bg-blue-600 hover:bg-blue-700"
-          >
-            <PenLine className="h-3 w-3" />
-            <span className="hidden sm:inline">Update</span>
-          </Button>
+          {canWrite ? (
+            <Button
+              onClick={() => nav(`update`)}
+              size="sm"
+              className="h-7 text-[10px] gap-1.5 bg-blue-600 hover:bg-blue-700"
+            >
+              <PenLine className="h-3 w-3" />
+              <span className="hidden sm:inline">Update</span>
+            </Button>
+          ) : (
+            <span
+              className="h-7 inline-flex items-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2 text-[10px] font-medium text-amber-700"
+              title="You need Dispense & Stock Access on this storage (or to be its creator) to make changes."
+            >
+              <Lock className="h-3 w-3" />
+              <span className="hidden sm:inline">View only</span>
+            </span>
+          )}
         </div>
       </div>
 
@@ -142,6 +160,9 @@ const StorageMedList = ({ storageId, auth, lineId }: Props) => {
               <TableHead className="text-[10px] font-semibold text-gray-700 text-center w-16">
                 Stock
               </TableHead>
+              <TableHead className="text-[10px] font-semibold text-gray-700 text-center w-20">
+                Low-Stock Threshold
+              </TableHead>
               <TableHead className="text-[10px] font-semibold text-gray-700 min-w-[100px]">
                 Stock to Expire
               </TableHead>
@@ -154,7 +175,7 @@ const StorageMedList = ({ storageId, auth, lineId }: Props) => {
           <TableBody>
             {isFetching && !data ? (
               <TableRow>
-                <TableCell colSpan={6} className="text-center py-8">
+                <TableCell colSpan={7} className="text-center py-8">
                   <div className="flex items-center justify-center gap-1.5 text-gray-400">
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     <span className="text-[10px]">Loading medicines...</span>
@@ -171,11 +192,12 @@ const StorageMedList = ({ storageId, auth, lineId }: Props) => {
                   onMultiSelect={false}
                   lineId={lineId}
                   auth={auth}
+                  canWrite={canWrite}
                 />
               ))
             ) : (
               <TableRow>
-                <TableCell colSpan={6} className="text-center py-10">
+                <TableCell colSpan={7} className="text-center py-10">
                   <div className="flex flex-col items-center gap-1.5">
                     <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center">
                       <Search className="h-5 w-5 text-gray-300" />
@@ -195,7 +217,7 @@ const StorageMedList = ({ storageId, auth, lineId }: Props) => {
 
             {hasNextPage && (
               <TableRow ref={ref}>
-                <TableCell colSpan={6} className="text-center py-2">
+                <TableCell colSpan={7} className="text-center py-2">
                   {isFetchingNextPage ? (
                     <div className="flex items-center justify-center gap-1.5 text-gray-400">
                       <Loader2 className="h-3 w-3 animate-spin" />
@@ -212,7 +234,7 @@ const StorageMedList = ({ storageId, auth, lineId }: Props) => {
 
             {!hasNextPage && allMedicines.length > 0 && (
               <TableRow>
-                <TableCell colSpan={6} className="text-center py-2 border-t">
+                <TableCell colSpan={7} className="text-center py-2 border-t">
                   <span className="text-[10px] text-gray-400">
                     Showing all {allMedicines.length} item
                     {allMedicines.length !== 1 ? "s" : ""}

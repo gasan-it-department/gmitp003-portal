@@ -148,6 +148,7 @@ export interface AccountProps {
   User: User | null;
   username: string;
   status: number;
+  active?: boolean;
 }
 // User Interface
 export interface User {
@@ -835,6 +836,9 @@ export type MedicinePriceTrack = {
 export type Prescription = {
   id: string;
   refNumber: string;
+  /** Originated outside this RHU (private doctor / another RHU). */
+  external?: boolean;
+  externalSource?: string | null;
   presMed: PrecribeMedicine[];
   condtion?: string | null;
   firstname?: string | null;
@@ -1013,6 +1017,7 @@ export interface SubmittedApplicationProps {
   otherInfo: any[];
   references: any[];
   govId: any;
+  disclosures?: any;
   status: number;
   line: LineProps;
   lineId: string;
@@ -1026,6 +1031,10 @@ export interface SubmittedApplicationProps {
   forPosition: Position | null;
   positionId: string | null;
   ApplicationSkillTags: ApplicationSkillTags[];
+  /** Backend-computed: applicant already has prior history in this line
+   *  (previously hired, invited, or a repeat applicant). */
+  hasRecord?: boolean;
+  eligibility?: "registered" | "accepted" | "invited" | "eligible";
 }
 
 interface ApplicationSkillTags {
@@ -1311,6 +1320,19 @@ export interface FillPositionInvitationProps {
   submittedApplicationId?: string;
   /** "full" → CS Form 212 PDS · "quick" → essentials-only short form. */
   mode?: "full" | "quick";
+  expiresAt?: string | null;
+  // Provisional (temporary/contract) hiring
+  empType?: string | null;
+  term?: string | null;
+  provisionalPositionId?: string | null;
+  departmentId?: string | null;
+  provisionalPosition?: {
+    id: string;
+    title: string;
+    empType: string;
+    termMonths: number;
+  } | null;
+  department?: { id: string; name: string | null } | null;
 }
 
 export interface LineInvitationProps {
@@ -1606,7 +1628,7 @@ export interface SignatureQueueRoom extends Timestamp {
 
 export interface RoomAuthorizedUserProps {
   id: string;
-  type: number; // 0- receiver, 1- signatory, 2 - operator
+  type: number; // 0 = owner, 1 = signatory, 2 = receiver (ROOM_MEMBER_TYPES)
   user?: User | null;
   userId?: string | null;
   status: number; // 0- inactive, 1- active
@@ -1623,6 +1645,24 @@ export interface DocumentAbstractProps {
   timestamp: string;
 }
 
+/**
+  * When an archived document may be disposed of.
+  *
+  * Its own row, written alongside the ArchiveDocument when either date is
+  * given. `safeDate` lives ONLY here — there is no column for it on the
+  * document itself, which is why reading `archive.safeDate` silently
+  * returns nothing.
+  */
+export interface ArchivePreservationProps {
+  id: string;
+  type?: number;
+  retentionDate?: string | Date | null;
+  detentionDate?: string | Date | null;
+  safeDate?: string | Date | null;
+  dateUpdated?: string | Date | null;
+  timestamp?: string | Date;
+}
+
 export interface ArchiveDocument {
   id: string;
   status: number;
@@ -1636,7 +1676,35 @@ export interface ArchiveDocument {
   abstract?: DocumentAbstractProps | null;
   documentAbstractId?: string | null;
   docType: number;
+  /**
+   * Disposal dates.
+   *
+   * `retentionDate` is written here AND on the preservation row from the
+   * same form field, so the two agree; read them through
+   * `archiveDisposalDates` rather than picking one at each call site.
+   * There is no `safeDate` here — that one is on `preservation` only.
+   */
+  retentionDate?: string | Date | null;
+  detentionDate?: string | Date | null;
+  preservation?: ArchivePreservationProps | null;
+  archivePreservationId?: string | null;
 }
+
+/**
+ * The two dates a reader actually wants, from wherever they were stored.
+ *
+ * Retention: eligible for disposal. Safe: disposal is risk-free. Neither
+ * set means the document is kept permanently — but only if BOTH are unset,
+ * which is the bit a single-field check gets wrong.
+ */
+export const archiveDisposalDates = (a: {
+  retentionDate?: string | Date | null;
+  preservation?: ArchivePreservationProps | null;
+}) => {
+  const retention = a.preservation?.retentionDate ?? a.retentionDate ?? null;
+  const safe = a.preservation?.safeDate ?? null;
+  return { retention, safe, permanent: !retention && !safe };
+};
 
 export interface MedicineQualityBreakdown {
   quality: string;
@@ -1661,6 +1729,7 @@ export interface Patient {
   middlename?: string | null;
   email?: string | null;
   phoneNumber?: string | null;
+  philHealthNo?: string | null;
   birthday?: string | null;
   illi: boolean;
   barangay?: Barangay | null;
@@ -1702,6 +1771,7 @@ export type NewPatientProps = {
   birthday?: string;
   email?: string;
   phoneNumber?: string;
+  philHealthNo?: string;
   regionId?: string;
   provinceId?: string;
   municipalId?: string;
@@ -1716,6 +1786,7 @@ export type UpdatePatientProps = {
   birthday?: string;
   email?: string;
   phoneNumber?: string;
+  philHealthNo?: string;
   illi?: boolean;
   regionId?: string;
   provinceId?: string;

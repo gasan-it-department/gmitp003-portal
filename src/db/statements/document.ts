@@ -478,6 +478,13 @@ export interface UserSignatureItem {
   /** When true, downloaded signed PDFs stamp a verification QR beside
    *  any box that used THIS signature. Per-signature, opt-in. */
   qrEnabled: boolean;
+  /** Printed height of the INK in PDF points. Null = fit to whatever box
+   *  was drawn on the page, which is how it always used to work. */
+  inkHeightPt: number | null;
+  /** 0-100 down the ink's own height: where the writing line sits. */
+  baselinePct: number;
+  /** The ink's bounds inside the file, 0-1, y from the TOP. */
+  ink: { x0: number; y0: number; x1: number; y1: number } | null;
   /** base64 data URL ready for `<img src>` */
   preview: string | null;
   size: number;
@@ -512,11 +519,14 @@ export const uploadUserSignature = async (
   file: File,
   title: string,
   active: boolean,
+  /** Where the ink sits in the file, measured in the browser. */
+  ink?: { x0: number; y0: number; x1: number; y1: number } | null,
 ) => {
   const form = new FormData();
   form.append("userId", userId);
   form.append("title", title);
   form.append("active", String(active));
+  if (ink) form.append("ink", JSON.stringify(ink));
   form.append("file", file);
 
   const response = await axios.post(
@@ -580,6 +590,10 @@ export interface TargetRoomCandidate {
   address?: string | null;
   status: number;
   _count?: { authorizedUser: number };
+  /** Active members holding a real user account. */
+  memberCount?: number;
+  /** False = nobody could open a document sent here, so it cannot be picked. */
+  receivable?: boolean;
 }
 
 export interface SignatoryCandidate {
@@ -649,7 +663,26 @@ export const disseminationInbox = async (
     list: any[];
     lastCursor: string | null;
     hasMore: boolean;
+    /** Whether the person reading may mark documents received for this
+     *  office. A property of the reader and the room, not of a document. */
+    canAcknowledge?: boolean;
   };
+};
+
+/**
+ * Confirm — in this office's own name — that the document is in hand.
+ *
+ * Separate from delivery, which the system stamps by itself. Pass
+ * `received: false` to withdraw a receipt marked on the wrong row.
+ */
+export const acknowledgeReceipt = async (
+  token: string,
+  body: { targetRoomId: string; received?: boolean; note?: string | null },
+) => {
+  const res = await axios.patch("/document/dissemination/receipt", body, {
+    headers: jsonHeaders(token),
+  });
+  return res.data;
 };
 
 export const disseminationDetail = async (token: string, id: string) => {
@@ -664,7 +697,10 @@ export const setDisseminationTargets = async (
   token: string,
   body: {
     queueRoomId: string;
+    /** Addressed to — these receive it the moment it is dispatched. */
     targetRoomIds: string[];
+    /** Copy furnished — these receive it only once it is fully signed. */
+    copyFurnishedRoomIds?: string[];
     userId: string;
     lineId: string;
   },
@@ -681,7 +717,7 @@ export const setDisseminationSignatories = async (
   token: string,
   body: {
     queueRoomId: string;
-    signatories: { roomAuthorizedUserId: string }[];
+    signatories: { roomAuthorizedUserId: string; userId?: string | null }[];
     userId: string;
     lineId: string;
   },
@@ -692,6 +728,24 @@ export const setDisseminationSignatories = async (
     { headers: jsonHeaders(token) },
   );
   return res.data;
+};
+
+/**
+ * Require signatures IN ORDER on this routing, or stop requiring them.
+ *
+ * Draft only — the server refuses once dispatched, because signatories act
+ * on the rule they were given.
+ */
+export const setRoutingSequential = async (
+  token: string,
+  body: { queueRoomId: string; sequential: boolean },
+) => {
+  const res = await axios.patch(
+    "/document/dissemination/sequential",
+    body,
+    { headers: jsonHeaders(token) },
+  );
+  return res.data as { message: string; sequential: boolean };
 };
 
 export const finalizeDissemination = async (
@@ -729,7 +783,11 @@ export const targetRoomCandidates = async (
     headers: jsonHeaders(token),
     params: { lineId, excludeRoomId, query, limit: "100" },
   });
-  return res.data as { list: TargetRoomCandidate[] };
+  return res.data as {
+    list: TargetRoomCandidate[];
+    // Lets the picker explain a short list instead of just being short.
+    summary?: { total: number; receivable: number; needMembers: number };
+  };
 };
 
 export const signatoryCandidates = async (
@@ -899,16 +957,46 @@ export interface DocumentOverview {
   signatures: { mine: number; pendingForMe: number };
 }
 
-export const documentOverview = async (
-  token: string,
-  lineId: string,
-  userId?: string,
-) => {
+/**
+ * The dashboard tiles. All of them are the caller's own numbers, taken
+ * from the token — the userId this used to send was ignored as of the
+ * scoping fix, and passing one never did anything but mislead the reader
+ * of this file.
+ */
+export const documentOverview = async (token: string, lineId: string) => {
   const res = await axios.get("/document/overview", {
     headers: jsonHeaders(token),
-    params: { lineId, userId },
+    params: { lineId },
   });
   return res.data as DocumentOverview;
+};
+
+/**
+ * Only the counts that mean somebody has to act.
+ *
+ * Deliberately separate from documentOverview, which is totals. A total is
+ * a fact; these are tasks, and only tasks get a red badge.
+ */
+export interface DocumentAlerts {
+  roomId: string | null;
+  inbox: { unopened: number; unacknowledged: number };
+  signatures: { awaitingMe: number; queued: number };
+  outbox: { drafts: number; awaitingAck: number };
+  receiving: { unrouted: number };
+  /** What goes in red: unopened mail plus signatures it is my turn to give. */
+  urgent: number;
+}
+
+export const documentAlerts = async (
+  token: string,
+  lineId: string,
+  roomId?: string | null,
+) => {
+  const res = await axios.get("/document/alerts", {
+    headers: jsonHeaders(token),
+    params: roomId ? { lineId, roomId } : { lineId },
+  });
+  return res.data as DocumentAlerts;
 };
 
 export const resetRoomMembership = async (token: string, userId: string) => {
@@ -961,6 +1049,10 @@ export interface SigningDocument {
 
 export interface DisseminationView {
   queue: {
+    /** Signatures must be collected in order — slot N waits for N-1.
+     *  Enforced on the server; shown here so a signatory knows before
+     *  they click rather than after they are refused. */
+    sequential?: boolean;
     id: string;
     title: string | null;
     status: number;
@@ -971,6 +1063,9 @@ export interface DisseminationView {
       id: string;
       status: number;
       receivedAt: string | null;
+      /** Copy furnished: held until fully signed, then released. */
+      copyFurnished?: boolean;
+      releasedAt?: string | null;
       roomReceiver: { id: string; code: string } | null;
     }>;
     documents: SigningDocument[];
@@ -984,7 +1079,19 @@ export interface DisseminationView {
   };
   signaturesByUser: Record<
     string,
-    { id: string; title: string | null; mime: string; dataUrl: string }
+    {
+      id: string;
+      title: string | null;
+      mime: string;
+      dataUrl: string;
+      /** The owner's boundary and size, so the on-screen stamp matches the
+       *  PDF rather than squeezing the file into the box. */
+      placement: {
+        inkHeightPt: number | null;
+        baselinePct: number;
+        ink: { x0: number; y0: number; x1: number; y1: number } | null;
+      } | null;
+    }
   >;
 }
 
@@ -995,6 +1102,20 @@ export const viewDissemination = async (token: string, id: string) => {
   });
   return res.data as DisseminationView;
 };
+
+/** What the server reports back from a signing. */
+export interface SignMineResult {
+  signed: number;
+  completed?: boolean;
+  signedAt?: string;
+  copyFurnished?: number;
+  /**
+   * Slots that were signed but have no signature box anywhere, so nothing
+   * will be drawn for them. Empty for anything dispatched after the check
+   * was added; possible on older routings.
+   */
+  unstamped?: number[];
+}
 
 export const signMine = async (
   token: string,
@@ -1007,7 +1128,7 @@ export const signMine = async (
   const res = await axios.post("/document/dissemination/sign-mine", body, {
     headers: jsonHeaders(token),
   });
-  return res.data as { message: string; signed: number; completed: boolean };
+  return res.data as SignMineResult & { message?: string };
 };
 
 export const claimSignatorySlot = async (
@@ -1072,6 +1193,14 @@ export interface SelfSignDetail {
   };
   arrangement: { id: string; status: number; signedAt: string | null } | null;
   signatureDataUrl: string | null;
+  /** How the owner set this signature up. The on-screen stamp has to use the
+   *  same numbers the PDF does, or the preview promises one thing and the
+   *  download delivers another. */
+  signaturePlacement: {
+    inkHeightPt: number | null;
+    baselinePct: number;
+    ink: { x0: number; y0: number; x1: number; y1: number } | null;
+  } | null;
 }
 
 export const uploadSelfSignDoc = async (
@@ -1121,6 +1250,8 @@ export const signSelfSignAll = async (
   body: {
     arrangementId: string;
     userId: string;
+    /** Explicit signature to stamp; omit to use the active one. */
+    signatureId?: string | null;
     geo?: { lat: number; lng: number; accuracy?: number | null } | null;
   },
 ) => {
@@ -1132,6 +1263,17 @@ export const signSelfSignAll = async (
     boxes: number;
     signedAt: string;
   };
+};
+
+/** Undo a self-sign: reverts the arrangement to unsigned (status 0). */
+export const unsignSelfSign = async (
+  token: string,
+  body: { arrangementId: string; userId: string },
+) => {
+  const res = await axios.post("/document/self-sign/unsign", body, {
+    headers: jsonHeaders(token),
+  });
+  return res.data as { message: string };
 };
 
 export const listSelfSignDocs = async (
@@ -1214,4 +1356,321 @@ export const setSignatureQr = async (
     headers: jsonHeaders(token),
   });
   return res.data as { message: string; id: string; qrEnabled: boolean };
+};
+
+/**
+ * How big this signature prints and where its writing line sits.
+ *
+ * Sending a null height puts it back to being fitted into whatever box was
+ * drawn on the page — the behaviour every signature had before this existed.
+ */
+export const setSignaturePlacement = async (
+  token: string,
+  body: {
+    id: string;
+    inkHeightPt: number | null;
+    baselinePct: number;
+    ink?: { x0: number; y0: number; x1: number; y1: number } | null;
+  },
+) => {
+  const res = await axios.patch("/document/user/signatures/placement", body, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+    },
+  });
+  if (res.status !== 200) throw new Error("Could not save the signature size");
+  return res.data as { message: string };
+};
+
+// ── Document Receiving (barcode-stickered physical documents) ────────────
+
+/**
+ * Hand a received document to Document Routing.
+ *
+ * Refused unless the record has scanned pages: the routing needs a file,
+ * and the scan is the only file a received document has. Returns the id of
+ * the draft it created so the caller can walk into the wizard.
+ */
+export const documentReceiveDisseminate = async (
+  token: string,
+  body: { recordId: string; roomId: string },
+) => {
+  const res = await axios.post("/document/receive/disseminate", body, {
+    headers: jsonHeaders(token),
+  });
+  return res.data as {
+    message: string;
+    queueRoomId: string;
+    documentId: string;
+    pages: number;
+  };
+};
+
+export interface DocumentReceiveRecord {
+  id: string;
+  lineId: string;
+  barcode: string;
+  title: string;
+  senderUnitId: string | null;
+  senderUnitName: string | null;
+  senderName: string | null;
+  receivedById: string | null;
+  receivedByName: string | null;
+  direction: "in" | "out";
+  pages?: { id: string; page: number }[];
+  /** The routing this was sent onward to, if it still exists. */
+  routedQueueRoomId?: string | null;
+  routedAt?: string | null;
+  routedByName?: string | null;
+  /** The routing's own state: 0 draft, 1 active, 2 completed, 3 cancelled. */
+  routedStatus?: number | null;
+  routedTitle?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const documentReceiveList = async (
+  token: string,
+  lineId: string,
+  cursor: string | null,
+  limit: string,
+  query: string,
+  direction?: "in" | "out",
+) => {
+  const res = await axios.get("/document/receive/list", {
+    headers: jsonHeaders(token),
+    params: {
+      lineId,
+      cursor: cursor ?? undefined,
+      limit,
+      query,
+      direction: direction ?? undefined,
+    },
+  });
+  return res.data as {
+    list: DocumentReceiveRecord[];
+    hasMore: boolean;
+    lastCursor: string | null;
+  };
+};
+
+export const documentReceiveCreate = async (
+  token: string,
+  body: {
+    lineId: string;
+    barcode: string;
+    title: string;
+    senderUnitId?: string | null;
+    senderUnitName?: string | null;
+    senderName?: string | null;
+    direction?: "in" | "out";
+    userId?: string | null;
+  },
+) => {
+  const res = await axios.post("/document/receive", body, {
+    headers: jsonHeaders(token),
+  });
+  return res.data as { record: DocumentReceiveRecord; existing: boolean };
+};
+
+// ─── Room configuration ────────────────────────────────────────────
+export type RoomMemberType = 0 | 1 | 2; // owner | signatory | receiver
+
+export interface RoomMember {
+  id: string;
+  userId: string | null;
+  type: RoomMemberType;
+  role: "Owner" | "Signatory" | "Receiver";
+  addedAt: string;
+  name: string;
+  position: string | null;
+  office: string | null;
+  profilePicture: string | null;
+}
+
+export interface RoomCandidate {
+  id: string;
+  name: string;
+  position: string | null;
+  office: string | null;
+  profilePicture: string | null;
+  /** Already in the room — shown but not selectable. */
+  added: boolean;
+  /** The OTHER room this person already belongs to, if any. A person
+   *  belongs to one room, so this is what makes them unpickable. */
+  inRoom?: { id: string; code: string } | null;
+}
+
+export const roomConfig = async (token: string, roomId: string) => {
+  const res = await axios.get("/document/room/config", {
+    headers: jsonHeaders(token),
+    params: { roomId },
+  });
+  return res.data as {
+    room: { id: string; code: string; address: string | null; status: number };
+    members: RoomMember[];
+  };
+};
+
+export const roomCandidates = async (
+  token: string,
+  roomId: string,
+  query?: string,
+) => {
+  const res = await axios.get("/document/room/config/candidates", {
+    headers: jsonHeaders(token),
+    params: { roomId, query },
+  });
+  return res.data as { candidates: RoomCandidate[] };
+};
+
+export const updateRoomConfig = async (
+  token: string,
+  body: { roomId: string; code?: string; address?: string },
+) => {
+  const res = await axios.patch("/document/room/config", body, {
+    headers: jsonHeaders(token),
+  });
+  return res.data as { id: string; code: string; address: string | null };
+};
+
+export const addRoomMembers = async (
+  token: string,
+  body: { roomId: string; userIds: string[]; type: RoomMemberType },
+) => {
+  const res = await axios.post("/document/room/config/members", body, {
+    headers: jsonHeaders(token),
+  });
+  return res.data as {
+    added: number;
+    notified: number;
+    /** Anyone the server refused because they already belong to a room. */
+    skipped?: Array<{ userId: string; room: string }>;
+  };
+};
+
+export const updateRoomMember = async (
+  token: string,
+  body: { roomId: string; memberId: string; type: RoomMemberType },
+) => {
+  const res = await axios.patch("/document/room/config/member", body, {
+    headers: jsonHeaders(token),
+  });
+  return res.data as { message: string };
+};
+
+export const removeRoomMember = async (
+  token: string,
+  roomId: string,
+  memberId: string,
+) => {
+  const res = await axios.delete("/document/room/config/member", {
+    headers: jsonHeaders(token),
+    params: { roomId, memberId },
+  });
+  return res.data as { message: string };
+};
+
+// ── Activity panel ─────────────────────────────────────────────────────
+// The side panel on the Document module's home screen. One request for
+// the whole "what needs me / where did our stuff get to" view, scoped
+// server-side to the caller's own office.
+
+export interface ActivityNeedsSign {
+  arrangementId: string;
+  queueId: string | null;
+  title: string;
+  from: string;
+  sentAt: string;
+  position: number;
+  totalSignatories: number;
+  signed: number;
+}
+
+export interface ActivityArrived {
+  targetId: string;
+  queueId: string | null;
+  title: string;
+  from: string;
+  arrivedAt: string;
+  copyFurnished: boolean;
+  viewedAt: string | null;
+  acknowledgedAt: string | null;
+}
+
+export interface ActivityInFlight {
+  queueId: string;
+  title: string;
+  sentAt: string;
+  signed: number;
+  totalSignatories: number;
+  opened: number;
+  received: number;
+  totalRecipients: number;
+  waitingOn: string[];
+}
+
+export interface DocumentActivity {
+  room: { id: string };
+  canAcknowledge: boolean;
+  needsYou: {
+    toSign: ActivityNeedsSign[];
+    toSignTotal: number;
+    toOpen: ActivityArrived[];
+    toOpenTotal: number;
+    toReceive: ActivityArrived[];
+    toReceiveTotal: number;
+  };
+  inbox: { total: number };
+  outbox: {
+    inFlight: ActivityInFlight[];
+    draft: number;
+    active: number;
+    completed: number;
+    cancelled: number;
+  };
+  today: {
+    signedByYou: number;
+    opened: number;
+    receipts: number;
+    started: number;
+    avgResponseMs: number | null;
+  };
+}
+
+export const documentActivity = async (token: string, roomId: string) => {
+  const res = await axios.get("/document/activity", {
+    headers: jsonHeaders(token),
+    params: { roomId },
+  });
+  return res.data as DocumentActivity;
+};
+
+export interface ActivityLogRow {
+  id: string;
+  title: string;
+  desc: string;
+  action: number;
+  timestamp: string;
+  documentId: string | null;
+  who: string | null;
+}
+
+export const documentActivityLog = async (
+  token: string,
+  roomId: string,
+  lastCursor: string | null,
+  limit = "20",
+) => {
+  const res = await axios.get("/document/activity/log", {
+    headers: jsonHeaders(token),
+    params: { roomId, limit, ...(lastCursor ? { lastCursor } : {}) },
+  });
+  return res.data as {
+    list: ActivityLogRow[];
+    lastCursor: string | null;
+    hasMore: boolean;
+  };
 };

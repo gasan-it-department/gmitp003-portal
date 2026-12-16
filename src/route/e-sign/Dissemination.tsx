@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/provider/ProtectedRoute";
 import { useRoom } from "@/provider/DocumentRoomProvider";
-import { resetRoomMembership } from "@/db/statements/document";
+import { documentAlerts, resetRoomMembership } from "@/db/statements/document";
+import CountBadge from "@/components/custom/CountBadge";
 //
 import { Tabs, TabsContent, TabsTrigger, TabsList } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
@@ -24,13 +25,28 @@ import {
 const Dissemination = () => {
   const [params, setParams] = useSearchParams({ tab: "outbox" });
   const { userId, token } = useAuth();
-  const { room } = useRoom();
+  const { room, rooms, setRoom } = useRoom();
   const qc = useQueryClient();
 
   const [resetOpen, setResetOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
 
   const currentTab = params.get("tab") || "outbox";
+
+  /*
+    The numbers on the tabs. Without them the Inbox looks identical whether
+    it holds nothing or holds four memos nobody has opened, which is the
+    single most useful thing this screen could tell somebody.
+  */
+  const { data: alerts } = useQuery({
+    queryKey: ["document-alerts", room?.lineId, room?.id, userId],
+    queryFn: () =>
+      documentAlerts(token as string, room?.lineId as string, room?.id),
+    enabled: !!token && !!room?.lineId,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+    refetchInterval: 60_000,
+  });
 
   const handleChangeParams = (key: string, value: string) => {
     setParams(
@@ -72,15 +88,38 @@ const Dissemination = () => {
           </div>
           <div className="leading-tight">
             <div className="text-xs font-semibold text-gray-900">
-              Document Dissemination
+              Document Routing
             </div>
             <div className="text-[10px] text-gray-500">
-              Route documents and request e-signatures across rooms
+              Route documents to other offices for signature and delivery
             </div>
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {room?.code ? (
+          {/*
+            One person can belong to more than one room, and the module used
+            to pick one of them silently — so the other room's mail looked
+            like an inbox that did not work. Where there is a choice, it is
+            shown as a choice.
+          */}
+          {rooms.length > 1 ? (
+            <div className="flex items-center gap-1.5">
+              <span className="text-[10px] text-gray-500">Room</span>
+              <select
+                value={room?.id ?? ""}
+                onChange={(e) => setRoom(e.target.value)}
+                className="h-6 rounded-md border bg-white px-1.5 text-[10px] font-mono text-gray-800"
+                title="You belong to more than one room. This is the one whose mail you are reading."
+              >
+                {rooms.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.code}
+                    {r.myType === 0 ? " (yours)" : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : room?.code ? (
             <Badge
               variant="outline"
               className="text-[10px] h-6 px-2 font-mono"
@@ -117,6 +156,18 @@ const Dissemination = () => {
                 <div className="flex items-center gap-1.5">
                   <ExternalLink className="h-3.5 w-3.5" />
                   <span>Outbox</span>
+                  {/* Unsent drafts, then offices that have not confirmed. */}
+                  <CountBadge
+                    count={
+                      (alerts?.outbox.drafts ?? 0) +
+                      (alerts?.outbox.awaitingAck ?? 0)
+                    }
+                    tone="warn"
+                    title={
+                      `${alerts?.outbox.drafts ?? 0} draft(s) never sent · ` +
+                      `${alerts?.outbox.awaitingAck ?? 0} not yet confirmed received`
+                    }
+                  />
                 </div>
               </TabsTrigger>
               <TabsTrigger
@@ -126,6 +177,24 @@ const Dissemination = () => {
                 <div className="flex items-center gap-1.5">
                   <Inbox className="h-3.5 w-3.5" />
                   <span>Inbox</span>
+                  {/*
+                    Unopened is red; everything else on this tab is amber.
+                    Two badges would be two things to read, so it shows the
+                    louder one and explains the rest on hover.
+                  */}
+                  {alerts?.inbox.unopened ? (
+                    <CountBadge
+                      count={alerts.inbox.unopened}
+                      tone="urgent"
+                      title={`${alerts.inbox.unopened} nobody in your office has opened`}
+                    />
+                  ) : (
+                    <CountBadge
+                      count={alerts?.inbox.unacknowledged ?? 0}
+                      tone="warn"
+                      title={`${alerts?.inbox.unacknowledged ?? 0} opened but not yet confirmed received`}
+                    />
+                  )}
                 </div>
               </TabsTrigger>
             </TabsList>

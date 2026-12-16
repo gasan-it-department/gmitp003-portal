@@ -1,44 +1,74 @@
 import { useState } from "react";
 import { useParams, NavLink } from "react-router";
+import { getHrImpersonation, exitLineHr } from "@/utils/impersonation";
 import {
-  Megaphone,
+  Archive,
+  Blocks,
+  Building2,
+  CalendarDays,
+  ChevronsUp,
+  Clock4,
+  Component,
+  File,
+  FileText,
   Home,
   IdCardLanyard,
-  File,
   Landmark,
-  Blocks,
-  Component,
-  Building2,
   Link,
-  FileText,
+  LogOut,
+  Megaphone,
   PanelLeftClose,
   PanelLeftOpen,
-  CalendarDays,
-  Wallet,
   QrCode,
+  Send,
+  Wallet,
+  Wrench,
 } from "lucide-react";
 import SIdeBarItem from "./SIdeBarItem";
-import SideBarProfile from "./SideBarProfile";
 
-export const menuList = [
-  { title: "Dashboard",    path: "dashboard",    Icon: Home,          children: [], accord: false },
-  { title: "Announcement", path: "announcement", Icon: Megaphone,     children: [], accord: false },
-  { title: "Employees",    path: "employee",     Icon: IdCardLanyard, children: [], accord: false },
-  { title: "Attendance",   path: "attendance",   Icon: QrCode,        children: [], accord: false },
-  { title: "Applications", path: "application",  Icon: File,          children: [], accord: false },
+// Grouped sidebar. Each group renders a small section header followed by its
+// leaf items. (Replaces the old flat list + single "Management" accordion.)
+export const menuGroups = [
   {
-    title: "Management",
-    path: "human-resources/management",
-    Icon: Building2,
-    accord: true,
-    children: [
-      { title: "Module",        path: "module",   Icon: Component,    children: [], accord: true },
-      { title: "Salary Grades", path: "salary",   Icon: Landmark,     children: [], accord: true },
-      { title: "Leaves",        path: "leaves",   Icon: CalendarDays, children: [], accord: true },
-      { title: "Payroll",       path: "payroll",  Icon: Wallet,       children: [], accord: true },
-      { title: "Units",         path: "units",    Icon: Blocks,       children: [], accord: true },
-      { title: "Document Room", path: "document", Icon: FileText,     children: [], accord: true },
-      { title: "Invite Users",  path: "invite",   Icon: Link,         children: [], accord: true },
+    section: "Overview",
+    items: [
+      { title: "Dashboard",    path: "dashboard",    Icon: Home,      children: [], accord: false },
+      { title: "Announcement", path: "announcement", Icon: Megaphone, children: [], accord: false },
+    ],
+  },
+  {
+    section: "Recruitment",
+    items: [
+      { title: "Applications", path: "application", Icon: File, children: [], accord: false },
+      { title: "Invite Users", path: "invite",      Icon: Link, children: [], accord: false },
+    ],
+  },
+  {
+    section: "Workforce",
+    items: [
+      { title: "Employees",     path: "employee",    Icon: IdCardLanyard, children: [], accord: false },
+      { title: "Non-Plantilla", path: "provisional", Icon: Clock4,        children: [], accord: false },
+      { title: "Archived",      path: "archived",    Icon: Archive,       children: [], accord: false },
+      { title: "Units",         path: "units",       Icon: Blocks,        children: [], accord: false },
+      { title: "Salary Grades", path: "salary",      Icon: Landmark,      children: [], accord: false },
+      { title: "Step Increments", path: "step-increments", Icon: ChevronsUp, children: [], accord: false },
+    ],
+  },
+  {
+    section: "Operations",
+    items: [
+      { title: "Attendance",    path: "attendance", Icon: QrCode,     children: [], accord: false },
+      { title: "Message Queue", path: "messages",   Icon: Send,       children: [], accord: false },
+      { title: "Leaves",        path: "leaves",   Icon: CalendarDays, children: [], accord: false },
+      { title: "Payroll",       path: "payroll",  Icon: Wallet,       children: [], accord: false },
+      { title: "Document Room", path: "document", Icon: FileText,     children: [], accord: false },
+      { title: "Modules",       path: "module",   Icon: Component,    children: [], accord: false },
+    ],
+  },
+  {
+    section: "Tools",
+    items: [
+      { title: "Tools", path: "tools", Icon: Wrench, children: [], accord: false },
     ],
   },
 ];
@@ -46,6 +76,8 @@ export const menuList = [
 const SideBar = () => {
   const { lineId } = useParams();
   const [collapsed, setCollapsed] = useState(false);
+  // Non-null only while a super-admin is driving this line's HR.
+  const impersonation = getHrImpersonation();
 
   return (
     <aside
@@ -89,22 +121,54 @@ const SideBar = () => {
         </button>
       </div>
 
-      {/* ── Navigation ─────────────────────────────────────────────── */}
-      <nav className="flex-1 overflow-y-auto p-2 space-y-0.5">
-        {menuList.map((item, index) => (
-          <SIdeBarItem
-            key={index}
-            {...item}
-            lineId={lineId}
-            collapsed={collapsed}
-          />
+      {/* ── Navigation (grouped sections) ──────────────────────────── */}
+      <nav className="flex-1 overflow-y-auto p-2 space-y-2">
+        {menuGroups.map((group) => (
+          <div key={group.section} className="space-y-0.5">
+            {!collapsed && (
+              <p className="px-2 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                {group.section}
+              </p>
+            )}
+            {group.items.map((item, index) => (
+              <SIdeBarItem
+                key={index}
+                {...item}
+                lineId={lineId}
+                collapsed={collapsed}
+              />
+            ))}
+          </div>
         ))}
       </nav>
 
-      {/* ── Profile footer ─────────────────────────────────────────── */}
-      <div className="p-2 border-t">
-        <SideBarProfile collapsed={collapsed} />
-      </div>
+      {/* ── Super-admin escape hatch ────────────────────────────────── */}
+      {/* The banner at the top of the page scrolls away; the sidebar does
+          not, so the way out is always one click from anywhere in HR. */}
+      {impersonation && (
+        <div className="p-2 border-t bg-amber-50">
+          <button
+            type="button"
+            onClick={exitLineHr}
+            title={`Leave ${impersonation.lineName} and return to the super-admin panel`}
+            className={`w-full flex items-center gap-2 rounded-md bg-amber-500 hover:bg-amber-600 text-white transition-colors ${
+              collapsed ? "justify-center p-2" : "px-2.5 py-2"
+            }`}
+          >
+            <LogOut className="h-4 w-4 flex-shrink-0" />
+            {!collapsed && (
+              <span className="min-w-0 text-left">
+                <span className="block text-xs font-semibold leading-tight">
+                  Return to admin
+                </span>
+                <span className="block text-[10px] text-amber-50 truncate">
+                  Managing {impersonation.lineName}
+                </span>
+              </span>
+            )}
+          </button>
+        </div>
+      )}
     </aside>
   );
 };

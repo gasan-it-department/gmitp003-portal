@@ -32,7 +32,17 @@ interface MedicineTransactionItemFull {
   storage?: { id: string; name: string } | null;
 }
 
-interface MedicineTransactionFull extends MedicineTransaction {
+/**
+ * What this screen's endpoint actually returns.
+ *
+ * `prescription` is narrowed to the five fields the query selects, which is
+ * why the base type is Omit-ed rather than extended: the full Prescription
+ * carries presMed/userId/lineId/status/remark that never arrive here, and
+ * claiming otherwise would let a reader dereference something that is not
+ * on the wire.
+ */
+interface MedicineTransactionFull
+  extends Omit<MedicineTransaction, "prescription"> {
   MedicineTransactionItem?: MedicineTransactionItemFull[];
   prescription?: {
     id: string;
@@ -266,6 +276,11 @@ const PatientRecordDetail = () => {
               <div className="flex items-center gap-1.5">
                 <code className="text-[10px] font-mono font-semibold text-blue-700">
                   {prescription.refNumber}
+                  {(prescription as { external?: boolean }).external && (
+                    <span className="ml-1 inline-flex items-center rounded border border-amber-300 bg-amber-50 px-1 text-[9px] font-semibold text-amber-700">
+                      EXTERNAL
+                    </span>
+                  )}
                 </code>
                 <Badge
                   variant={isDispensed ? "default" : "secondary"}

@@ -231,6 +231,336 @@ export const getAllMunicipalitiesBarangay = async (code: string) => {
   return response.data;
 };
 
+// ── PSGC code → place-name resolution (for DISPLAYING stored addresses) ─────
+// Address selects store PSGC codes (e.g. "174003000"), not names. Resolve a
+// single code to its place name via the same public PSGC API the selects use.
+// Non-code values (already a name / free text) are returned unchanged.
+const psgcNameCache = new Map<string, string>();
+const isPsgcCode = (v?: string | null) =>
+  !!v && /^\d{6,}$/.test(String(v).trim());
+
+export const psgcName = async (
+  code: string | null | undefined,
+  kinds: string[],
+): Promise<string> => {
+  const v = (code ?? "").toString().trim();
+  if (!isPsgcCode(v)) return v;
+  if (psgcNameCache.has(v)) return psgcNameCache.get(v)!;
+  for (const kind of kinds) {
+    try {
+      const res = await fetch(`https://psgc.gitlab.io/api/${kind}/${v}/`);
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.name) {
+          psgcNameCache.set(v, json.name);
+          return json.name;
+        }
+      }
+    } catch {
+      /* try the next kind */
+    }
+  }
+  return v; // unresolved → fall back to the raw code
+};
+
+export interface ResolvedPlaceNames {
+  province: string;
+  city: string;
+  barangay: string;
+}
+
+// Resolve a province / city-municipality / barangay code-triple to names.
+export const resolveAddressNames = async (a: {
+  province?: string | null;
+  city?: string | null;
+  barangay?: string | null;
+}): Promise<ResolvedPlaceNames> => {
+  const [province, city, barangay] = await Promise.all([
+    psgcName(a.province, ["provinces"]),
+    psgcName(a.city, ["municipalities", "cities"]),
+    psgcName(a.barangay, ["barangays"]),
+  ]);
+  return { province, city, barangay };
+};
+
+// ── Provisional (temporary/contract) staff ─────────────────────────────────
+// Designations = non-plantilla UnitPositions on the line; personnel = Users
+// whose status is a provisional category. Both cursor-paginated.
+const provHeaders = (token: string) => ({
+  Authorization: `Bearer ${token}`,
+  "Content-Type": "application/json",
+  Accept: "application/json",
+  "X-Requested-With": "XMLHttpRequest",
+});
+
+export const provisionalPositionsList = async (
+  token: string,
+  lineId: string,
+  lastCursor: string | null,
+  limit: string,
+  query: string,
+) => {
+  const response = await axios.get("/provisional/positions", {
+    headers: provHeaders(token),
+    params: { id: lineId, lastCursor, limit, query },
+  });
+  if (response.status !== 200) throw new Error("Failed to load positions");
+  return response.data;
+};
+
+export const updateProvisionalPosition = async (
+  token: string,
+  payload: {
+    positionId: string;
+    title?: string;
+    empType?: string;
+    termMonths?: number;
+    slots?: number;
+    description?: string | null;
+    salaryGradeId?: string | null;
+    lineId: string;
+    userId?: string;
+  },
+) => {
+  const response = await axios.patch("/provisional/position", payload, {
+    headers: provHeaders(token),
+  });
+  if (response.status !== 200) throw new Error("Failed to update position");
+  return response.data;
+};
+
+export const updateProvisionalPersonnel = async (
+  token: string,
+  payload: {
+    userId: string;
+    status?: string;
+    salaryGradeId?: string | null;
+    actorId: string;
+    lineId: string;
+  },
+) => {
+  const response = await axios.patch("/provisional/personnel", payload, {
+    headers: provHeaders(token),
+  });
+  if (response.status !== 200) throw new Error("Failed to update personnel");
+  return response.data;
+};
+
+export const createProvisionalPosition = async (
+  token: string,
+  payload: {
+    title: string;
+    empType: string;
+    termMonths: number;
+    slots: number;
+    description?: string | null;
+    lineId: string;
+    salaryGradeId?: string | null;
+    userId?: string;
+  },
+) => {
+  const response = await axios.post("/provisional/position", payload, {
+    headers: provHeaders(token),
+  });
+  if (response.status !== 200) throw new Error("Failed to create position");
+  return response.data;
+};
+
+export const provisionalInvite = async (
+  token: string,
+  payload: {
+    applicationIds: string[];
+    provisionalPositionId: string;
+    unitId: string;
+    userId: string;
+    lineId: string;
+    message?: string | null;
+  },
+) => {
+  const response = await axios.post("/provisional/invite", payload, {
+    headers: provHeaders(token),
+  });
+  if (response.status !== 200) throw new Error("Failed to send invite");
+  return response.data;
+};
+
+export const provisionalPersonnel = async (
+  token: string,
+  lineId: string,
+  lastCursor: string | null,
+  limit: string,
+  query: string,
+  status?: string,
+  term?: string,
+  tags?: string[],
+) => {
+  const response = await axios.get("/provisional/personnel", {
+    headers: provHeaders(token),
+    params: {
+      id: lineId,
+      lastCursor,
+      limit,
+      query,
+      status: status ?? "",
+      term: term ?? "",
+      tags: tags ?? [],
+    },
+  });
+  if (response.status !== 200) throw new Error("Failed to load personnel");
+  return response.data;
+};
+
+/**
+ * The people hired into ONE provisional position, cursor-paginated for the
+ * infinite-scroll list. Returns the position too so the page header does not
+ * need a second request.
+ */
+export const provisionalPositionPersonnel = async (
+  token: string,
+  lineId: string,
+  positionId: string,
+  lastCursor: string | null,
+  limit: string,
+  query: string,
+) => {
+  const response = await axios.get("/provisional/position/personnel", {
+    headers: provHeaders(token),
+    params: { id: lineId, positionId, lastCursor, limit, query },
+  });
+  if (response.status !== 200)
+    throw new Error("Failed to load the position's personnel");
+  return response.data;
+};
+
+export const provisionalTransfer = async (
+  token: string,
+  payload: {
+    userIds: string[];
+    unitId: string;
+    actorId: string;
+    lineId: string;
+  },
+) => {
+  const response = await axios.post("/provisional/transfer", payload, {
+    headers: provHeaders(token),
+  });
+  if (response.status !== 200) throw new Error("Failed to transfer");
+  return response.data;
+};
+
+export const provisionalRemove = async (
+  token: string,
+  payload: {
+    userIds: string[];
+    actorId: string;
+    lineId: string;
+    message?: string | null;
+  },
+) => {
+  const response = await axios.post("/provisional/remove", payload, {
+    headers: provHeaders(token),
+  });
+  if (response.status !== 200) throw new Error("Failed to remove");
+  return response.data;
+};
+
+export const provisionalRenew = async (
+  token: string,
+  payload: {
+    userIds: string[];
+    months: number;
+    actorId: string;
+    lineId: string;
+  },
+) => {
+  const response = await axios.post("/provisional/renew", payload, {
+    headers: provHeaders(token),
+  });
+  if (response.status !== 200) throw new Error("Failed to renew");
+  return response.data;
+};
+
+// Downloads the (filtered) provisional personnel list as an .xlsx and triggers
+// a browser download. Passes the same status/term/search filters as the list.
+export const downloadProvisionalPersonnelExcel = async (
+  token: string,
+  lineId: string,
+  query: string,
+  status?: string,
+  term?: string,
+  tags?: string[],
+) => {
+  const response = await axios.get("/provisional/personnel/excel", {
+    headers: provHeaders(token),
+    params: {
+      id: lineId,
+      query,
+      status: status ?? "",
+      term: term ?? "",
+      tags: tags ?? [],
+    },
+    responseType: "blob",
+  });
+  const blob = response.data as Blob;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  const cd = response.headers["content-disposition"] as string | undefined;
+  const m = cd ? /filename="?([^"]+)"?/.exec(cd) : null;
+  a.download = m ? m[1] : "provisional-personnel.xlsx";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+};
+
+// Admin panel — full-database backup as a downloaded JSON file.
+export const downloadBackup = async (token: string | undefined) => {
+  const response = await axios.get("/admin/backup/export", {
+    headers: provHeaders(token as string),
+    responseType: "blob",
+  });
+  const blob = response.data as Blob;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  const cd = response.headers["content-disposition"] as string | undefined;
+  const m = cd ? /filename="?([^"]+)"?/.exec(cd) : null;
+  a.download = m ? m[1] : "gmitp-backup.json";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+};
+
+// Admin panel — restore a backup JSON (skips rows whose PK already exists).
+export const importBackup = async (
+  token: string | undefined,
+  data: unknown,
+) => {
+  const response = await axios.post("/admin/backup/import", data, {
+    headers: provHeaders(token as string),
+  });
+  if (response.status !== 200) throw new Error("Import failed");
+  return response.data;
+};
+
+// Admin panel — audit logs. `type` selects the log model (hr, medicine, ...).
+export const getAdminLogs = async (
+  token: string | undefined,
+  type: string,
+  lastCursor: string | null,
+  limit: number,
+  query?: string,
+) => {
+  const response = await axios.get("/admin/logs", {
+    headers: provHeaders(token as string),
+    params: { type, lastCursor, limit, query: query ?? "" },
+  });
+  if (response.status !== 200) throw new Error("Failed to load logs");
+  return response.data;
+};
+
 export const getAllOfficePersonnel = async (
   token: string,
   id: string,
@@ -321,12 +651,14 @@ export const getAccounts = async (
   lastCursor: string | null,
   limit: number,
   query?: string,
+  filter?: string,
 ) => {
   const response = await axios.get("/accounts", {
     params: {
       lastCursor,
       limit,
       query,
+      filter: filter ?? "",
     },
     headers: {
       Authorization: `Bearer ${token}`,
@@ -340,6 +672,32 @@ export const getAccounts = async (
   if (response.status !== 200) {
     throw new Error(`${response.data}`);
   }
+  return response.data;
+};
+
+export const setAccountStatus = async (
+  token: string | undefined,
+  accountId: string,
+  active: boolean,
+) => {
+  const response = await axios.patch(
+    "/account/status",
+    { accountId, active },
+    { headers: provHeaders(token as string) },
+  );
+  if (response.status !== 200) throw new Error("Failed to update status");
+  return response.data;
+};
+
+export const deleteAccount = async (
+  token: string | undefined,
+  accountId: string,
+) => {
+  const response = await axios.delete("/account/delete", {
+    headers: provHeaders(token as string),
+    data: { accountId },
+  });
+  if (response.status !== 200) throw new Error("Failed to delete account");
   return response.data;
 };
 
@@ -2192,6 +2550,70 @@ export const getPSGCbarangays = async (municipalId: string) => {
   }
 };
 
+/**
+ * Download a filled CS Form 212 (.xlsx). Pass `applicationId` for an
+ * application, or `userId` for an onboarded employee. Triggers a browser
+ * download with the filename from the response.
+ *
+ * The token is REQUIRED. /application/pds/export is gated by the
+ * `authenticated` preHandler, which rejects anything without an
+ * `Authorization: Bearer` header outright — it does not read the session
+ * cookie that `withCredentials` sends. Omitting it returns 401 before the
+ * exporter ever runs, which is exactly how this download failed: the call
+ * was written without the header every sibling request here passes.
+ */
+export const downloadPdsExcel = async (params: {
+  applicationId?: string;
+  userId?: string;
+  token: string;
+}) => {
+  const qs = params.applicationId
+    ? `id=${encodeURIComponent(params.applicationId)}`
+    : `userId=${encodeURIComponent(params.userId ?? "")}`;
+  const response = await axios.get(`/application/pds/export?${qs}`, {
+    responseType: "blob",
+    headers: { Authorization: `Bearer ${params.token}` },
+  });
+  const blob = response.data as Blob;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  const cd = response.headers["content-disposition"] as string | undefined;
+  const m = cd ? /filename="?([^"]+)"?/.exec(cd) : null;
+  a.download = m ? m[1] : "PDS.xlsx";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+};
+
+/**
+ * The applicant's own PDS, from the public application page.
+ *
+ * A separate endpoint from the HR download because the session is
+ * different: the public page holds a temp token scoped to one application,
+ * which the HR route's `authenticated` gate rejects outright. The server
+ * takes the application id from that token, so nothing is passed here but
+ * the token itself.
+ */
+export const downloadOwnPdsExcel = async (token: string) => {
+  const response = await axios.get("/application/pds/export/own", {
+    responseType: "blob",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const blob = response.data as Blob;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  const cd = response.headers["content-disposition"] as string | undefined;
+  const m = cd ? /filename="?([^"]+)"?/.exec(cd) : null;
+  a.download = m ? m[1] : "PDS.xlsx";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+};
+
 export const getApplicationData = async (token: string, id: string) => {
   const response = await axios.get("/application/data", {
     headers: {
@@ -2209,6 +2631,91 @@ export const getApplicationData = async (token: string, id: string) => {
     throw new Error(response.data);
   }
   return response.data;
+};
+
+// PUBLIC applicant action — replace the profile photo, or add/replace a
+// document, on the submitted application. target: "profile" | "document".
+export const reuploadApplicationFile = async (args: {
+  applicationId: string;
+  file: File;
+  target: "profile" | "document";
+  attachmentId?: string;
+}) => {
+  const fd = new FormData();
+  fd.append("applicationId", args.applicationId);
+  fd.append("target", args.target);
+  if (args.attachmentId) fd.append("attachmentId", args.attachmentId);
+  fd.append("file", args.file);
+  const response = await axios.post("/application/public/reupload", fd, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return response.data as { message: string; file_url?: string; id?: string };
+};
+
+// PUBLIC applicant action — safe PARTIAL update of any section. Only the keys
+// passed are written; unedited fields are never touched. `fields` uses the
+// stored field names (e.g. cvilStatus, tinNo, elementary, experience).
+export const updatePublicApplication = async (
+  applicationId: string,
+  fields: Record<string, unknown>,
+) => {
+  const response = await axios.patch(
+    "/application/public/update",
+    { applicationId, ...fields },
+    {
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+      },
+    },
+  );
+  return response.data as { message: string; updated: number };
+};
+
+// PUBLIC applicant action — edit the core contact/identity fields.
+export const editApplicationContact = async (args: {
+  applicationId: string;
+  firstname: string;
+  middleName?: string;
+  lastname: string;
+  suffix?: string;
+  email: string;
+  mobileNo: string;
+  teleNo?: string;
+}) => {
+  const response = await axios.patch(
+    "/application/public/edit-contact",
+    args,
+    {
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+      },
+    },
+  );
+  return response.data as { message: string };
+};
+
+// PUBLIC applicant action — withdraw (cancel) the submitted application.
+// The applicationId UUID is the credential (same model as viewing).
+export const withdrawApplication = async (
+  applicationId: string,
+  reason?: string,
+) => {
+  const response = await axios.post(
+    "/application/public/withdraw",
+    { applicationId, reason },
+    {
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+      },
+    },
+  );
+  return response.data as { message: string; status?: number };
 };
 
 export const publicApplicationData = async (
@@ -2460,6 +2967,7 @@ export const getModuleUsers = async (
   lastCursor: string | null,
   limit: string,
   query: string,
+  lineId?: string,
 ) => {
   const resposne = await axios.get("/module/users", {
     headers: {
@@ -2473,6 +2981,7 @@ export const getModuleUsers = async (
       lastCursor,
       limit,
       query,
+      lineId,
     },
   });
 
@@ -2589,6 +3098,194 @@ export const viewUserProfile = async (
 
   if (response.status !== 200) throw new Error(response.data.message);
   return response.data;
+};
+
+// Verification QR for an employee (shown on their profile + used on the ID).
+export const getUserVerifyInfo = async (token: string, userId: string) => {
+  const response = await axios.get("/user/verify-info", {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+    },
+    params: { userId },
+  });
+  if (response.status !== 200) throw new Error("Failed to load verify QR");
+  return response.data as {
+    code: string;
+    verifyUrl: string;
+    qr: string;
+    extras?: {
+      birthday: string;
+      age: string;
+      sex: string;
+      phone: string;
+      civilStatus: string;
+      bloodType: string;
+      address: string;
+    };
+  };
+};
+
+// PUBLIC — confirm an ID's QR code maps to a real, active employee. No auth.
+export const verifyIdCode = async (code: string) => {
+  const response = await axios.get("/id/verify", {
+    headers: { Accept: "application/json" },
+    params: { code },
+  });
+  return response.data as {
+    found: boolean;
+    valid: boolean;
+    fullName?: string;
+    position?: string | null;
+    department?: string | null;
+    line?: string | null;
+    status?: string;
+    photoUrl?: string | null;
+  };
+};
+
+// Bulk ID issuing — all active employees of a line for the batch picker.
+export const idIssueList = async (token: string, lineId: string) => {
+  const response = await axios.get("/id/issue-list", {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+    },
+    params: { lineId },
+  });
+  return response.data as {
+    list: {
+      userId: string;
+      fullName: string;
+      position: string;
+      photoUrl: string | null;
+      departmentId: string;
+      office: string;
+    }[];
+    units: { id: string; name: string }[];
+  };
+};
+
+export interface IdExportPaper {
+  size: string;
+  orientation: "portrait" | "landscape";
+  marginMm: number;
+  gapMm: number;
+  flip: "long" | "short";
+  cutMarks: boolean;
+}
+
+// Generate the imposed front/rear ID PDFs (returned as base64).
+export const idExportBatch = async (
+  token: string,
+  body: {
+    lineId: string;
+    userIds: string[];
+    template: unknown;
+    paper: IdExportPaper;
+    nameOverrides?: Record<string, string>;
+    nameScales?: Record<string, number>;
+  },
+) => {
+  const response = await axios.post("/id/export-batch", body, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+  });
+  return response.data as {
+    front: string;
+    rear: string | null;
+    meta: {
+      cols: number;
+      rows: number;
+      perPage: number;
+      count: number;
+      pages: number;
+    };
+  };
+};
+
+export const userRecord = async (
+  token: string,
+  userId: string,
+  lineId?: string,
+) => {
+  const response = await axios.get("/user/record", {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+    },
+    params: { userId, lineId },
+  });
+
+  if (response.status !== 200) throw new Error(response.data.message);
+  return response.data;
+};
+
+export const archivedPersonnel = async (
+  token: string,
+  id: string,
+  lastCursor: string | null,
+  limit: string,
+  query: string,
+) => {
+  const response = await axios.get("/archived-personnel", {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+    },
+    params: { id, lastCursor, limit, query },
+  });
+
+  if (response.status !== 200) throw new Error(response.data.message);
+  return response.data;
+};
+
+export const restorePersonnel = async (
+  token: string,
+  payload: { userId: string; lineId: string; actorId?: string },
+) => {
+  const response = await axios.post("/archived-personnel/restore", payload, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+    },
+  });
+
+  if (response.status !== 200) throw new Error("Failed to restore");
+  return response.data;
+};
+
+// A container's datasets (with supply counts) — used by the direct "Add item"
+// form to search/create supplies. Datasets are per-container, not per-list.
+export const getContainerDatasets = async (
+  token: string,
+  containerId: string,
+) => {
+  const response = await axios.get("/supply/container-datasets", {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+    },
+    params: { id: containerId },
+  });
+  if (response.status !== 200) throw new Error(response.data?.message);
+  return response.data as {
+    list: { id: string; title: string; count: number }[];
+  };
 };
 
 export const suspendAccount = async (

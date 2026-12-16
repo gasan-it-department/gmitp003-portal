@@ -15,7 +15,7 @@ export const PesoJobSchema = z
     salaryText: z.string().optional(),
     desc: z.string().optional(),
     deadline: z.string().optional(),
-    slot: z.coerce.number().min(1, "At least 1 slot").optional(),
+    slot: z.number().min(1, "At least 1 slot").optional(),
     showApplicationCount: z.boolean().optional(),
     applyMode: z.enum(["INTERNAL", "EXTERNAL"]),
     applyUrl: z.string().optional(),
@@ -67,14 +67,15 @@ export const AddUnitSchema = z.object({
   description: z.string().optional(),
 });
 
+// Education is fully optional — applicants may leave any/all levels blank.
 export const EducationalSchema = z.object({
   name: z.string().optional(),
-  from: z.string(),
-  to: z.string(),
-  course: z.string(),
-  highestAttained: z.string(),
-  yearGraduate: z.string(),
-  records: z.string(),
+  from: z.string().optional(),
+  to: z.string().optional(),
+  course: z.string().optional(),
+  highestAttained: z.string().optional(),
+  yearGraduate: z.string().optional(),
+  records: z.string().optional(),
 });
 
 export const ParentSchema = z.object({
@@ -141,6 +142,74 @@ export const ReferenceSchema = z.object({
   contact: z.string().optional(),
 });
 
+// ── CS Form 212 (Revised 2025) sections VI–VIII + Page-4 disclosures ──────
+
+// VI. Voluntary Work / involvement in civic / NGO / voluntary orgs (29)
+export const VoluntaryWorkSchema = z.object({
+  id: z.string(),
+  organization: z.string().optional(), // name & address of organization
+  from: z.string().optional(),
+  to: z.string().optional(),
+  hours: z.string().optional(),
+  position: z.string().optional(), // position / nature of work
+});
+
+// VII. Learning & Development / Training programs attended (30)
+export const TrainingSchema = z.object({
+  id: z.string(),
+  title: z.string().optional(),
+  from: z.string().optional(),
+  to: z.string().optional(),
+  hours: z.string().optional(),
+  type: z.string().optional(), // Managerial / Supervisory / Technical / etc.
+  conductedBy: z.string().optional(),
+});
+
+// VIII. Other information (31 skills/hobbies, 32 distinctions, 33 memberships)
+export const OtherInfoSchema = z.object({
+  specialSkills: z.string().optional(),
+  distinctions: z.string().optional(),
+  memberships: z.string().optional(),
+});
+
+// 42. Government-issued ID
+export const GovIdSchema = z.object({
+  type: z.string().optional(),
+  number: z.string().optional(),
+  dateIssuance: z.string().optional(),
+  placeIssuance: z.string().optional(),
+});
+
+// Page 4 — disclosure questionnaire (Q34–40). Each item is a yes/no with
+// an optional details field; criminal charge also carries date/status.
+export const DisclosuresSchema = z.object({
+  relatedThirdDegree: z.boolean().optional(),
+  relatedFourthDegree: z.boolean().optional(),
+  relatedDetails: z.string().optional(),
+  guiltyAdmin: z.boolean().optional(),
+  guiltyAdminDetails: z.string().optional(),
+  criminallyCharged: z.boolean().optional(),
+  criminalDetails: z.string().optional(),
+  criminalDateFiled: z.string().optional(),
+  criminalStatus: z.string().optional(),
+  convicted: z.boolean().optional(),
+  convictedDetails: z.string().optional(),
+  separatedFromService: z.boolean().optional(),
+  separatedDetails: z.string().optional(),
+  candidateLastYear: z.boolean().optional(),
+  candidateDetails: z.string().optional(),
+  resignedToCampaign: z.boolean().optional(),
+  resignedDetails: z.string().optional(),
+  immigrant: z.boolean().optional(),
+  immigrantDetails: z.string().optional(),
+  indigenousMember: z.boolean().optional(),
+  indigenousDetails: z.string().optional(),
+  pwd: z.boolean().optional(),
+  pwdId: z.string().optional(),
+  soloParent: z.boolean().optional(),
+  soloParentId: z.string().optional(),
+});
+
 export const AddUserSchema = z
   .object({
     firstName: z.string().min(1, "First name is required"),
@@ -148,6 +217,7 @@ export const AddUserSchema = z
     middleName: z.string().optional(),
     suffix: z.string().optional(),
     birthDate: z.date().optional(),
+    placeOfBirth: z.string().optional(),
     email: z.string().min(1, "Invalid email address"),
     gender: z.string().min(1, "Gender is required"),
     citizenship: CitizenshipSchema,
@@ -171,6 +241,9 @@ export const AddUserSchema = z
     spouseSurname: z.string().optional(),
     spouseFirstname: z.string().optional(),
     spouseMiddle: z.string().optional(),
+    spouseSuffix: z.string().optional(),
+    spouseOccupation: z.string().optional(),
+    spouseEmployer: z.string().optional(),
     spouseBusinessAddress: z.string().optional(),
     spouseTelephone: z.string().optional(),
     father: ParentSchema,
@@ -180,7 +253,7 @@ export const AddUserSchema = z
     secondary: EducationalSchema.optional(),
     vocational: EducationalSchema.optional(),
     college: EducationalSchema.optional(),
-    graduateCollege: EducationalSchema,
+    graduateCollege: EducationalSchema.optional(),
     civiService: z.array(EligibilitySchema).optional(),
     experience: z.array(WorkExprienceSchema).optional(),
     tags: z.array(ApplicantTagsSchema),
@@ -191,16 +264,13 @@ export const AddUserSchema = z
       }),
     ),
     profilePicture: z.file().optional(),
-    // refOne: ReferenceSchema.optional(),
-    // refTwo: ReferenceSchema.optional(),
-    // refThree: ReferenceSchema.optional(),
-    // govId: z
-    //   .object({
-    //     goveIssuedID: z.string(),
-    //     idNo: z.string(),
-    //     dateIssuance: z.string(),
-    //   })
-    //   .optional(),
+    // CS Form 212 sections VI–VIII, references, gov ID, and disclosures.
+    voluntaryWork: z.array(VoluntaryWorkSchema).optional(),
+    learningDev: z.array(TrainingSchema).optional(),
+    otherInfo: OtherInfoSchema.optional(),
+    references: z.array(ReferenceSchema).optional(),
+    govId: GovIdSchema.optional(),
+    disclosures: DisclosuresSchema.optional(),
   })
   .refine(
     (data) => {
@@ -543,6 +613,9 @@ export const DispensarySchema = z.object({
   lastname: z.string().min(2, "Minimum of 2 characters"),
   birthday: z.string().optional(),
   phoneNumber: z.string().optional(),
+  philHealthNo: z.string().optional(),
+  external: z.boolean().optional(),
+  externalSource: z.string().optional(),
   email: z
     .string()
     .refine((v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), {
@@ -662,10 +735,21 @@ export const ContactApplicationSchema = z.object({
   subject: z.string().min(4, "Subject must at least have 4 characters."),
 });
 
+/**
+  * Applicant list filters.
+  *
+  * Every field is required-but-possibly-empty rather than optional. The form
+  * initialises all of them to "" and an empty string already means "no
+  * filter", so `.optional()` bought nothing and cost a lot: the screen's own
+  * FilterValues interface declares them required, which made the resolver
+  * type disagree with the form type, and react-hook-form then reported every
+  * `control` it was handed as an unrelated Control<…>. Eight errors, one
+  * mismatch.
+  */
 export const RefineApplicationSchema = z.object({
-  dateFrom: z.string().optional(),
-  dateTo: z.string().optional(),
-  positionId: z.string().optional(),
+  dateFrom: z.string(),
+  dateTo: z.string(),
+  positionId: z.string(),
   tags: z.array(z.object({ cont: z.string(), tag: z.string() })),
 });
 
@@ -891,6 +975,11 @@ export const NewPatientDiagnoseSchema = z.object({
   middlename: z.string().optional(),
   birthday: z.string().optional(),
   phoneNumber: z.string().optional(),
+  // The form has always rendered a PhilHealth field and the handler has
+  // always forwarded it, but it was missing here — and zod strips what it
+  // does not declare, so the number a clerk typed was discarded between
+  // the input and the submit handler. Never reached the patient record.
+  philHealthNo: z.string().optional(),
   email: z
     .string()
     .refine((v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), {
@@ -916,6 +1005,7 @@ export const NewPatientSchema = z.object({
     })
     .optional(),
   phoneNumber: z.string().optional(),
+  philHealthNo: z.string().optional(),
   region: z.string().optional(),
   province: z.string().optional(),
   municipal: z.string().optional(),
@@ -934,6 +1024,7 @@ export const UpdatePatientSchema = z.object({
     })
     .optional(),
   phoneNumber: z.string().optional(),
+  philHealthNo: z.string().optional(),
   illi: z.boolean().optional(),
   region: z.string().optional(),
   province: z.string().optional(),

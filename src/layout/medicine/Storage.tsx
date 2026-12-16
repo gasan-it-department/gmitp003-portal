@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 
 import StorageMedList from "./StorageMedList";
 import MedicineInfo from "./MedicineInfo";
+import MobileAccess from "./MobileAccess";
 
 import {
   ListCheck,
@@ -22,9 +23,32 @@ import {
   Loader2,
   ArrowLeft,
   Hash,
+  ShieldCheck,
 } from "lucide-react";
 
 import type { MedicineStorage } from "@/interface/data";
+
+// Per-storage Dispense Access — reuses the Mobile Access grant/revoke UI
+// against the storage-scoped endpoints (storageId rides in extraParams).
+const STORAGE_ACCESS_ENDPOINTS = {
+  list: "/medicine/storage-access",
+  candidates: "/medicine/storage-access/candidates",
+  mutate: "/medicine/storage-access",
+};
+
+const STORAGE_ACCESS_COPY = {
+  heading: "Who can dispense & stock/restock from this storage",
+  body:
+    "Only the users listed below can dispense, stock, and restock medicines held in THIS storage — " +
+    "everyone else is blocked on the web, on the pharmacy desktop app, and on the mobile scanner " +
+    "(a barcode scan can only restock storages the signed-in user is listed on). " +
+    "Storages are locked by default: assign the staff who work this storage (you can add yourself too).",
+  emptyTitle: "This storage is locked — no one can dispense or restock yet",
+  emptyBody:
+    "Storages are locked by default. Until you assign someone here, NO ONE can dispense, " +
+    "stock, or restock this storage's stock — on web, desktop, or mobile. " +
+    "Add the pharmacy staff who should have access.",
+};
 
 const Storage = () => {
   const { storageId, lineId } = useParams();
@@ -169,6 +193,13 @@ const Storage = () => {
                   <Info className="h-3 w-3" />
                   Information
                 </TabsTrigger>
+                <TabsTrigger
+                  value="access"
+                  className="h-6 px-2 text-[10px] gap-1 data-[state=active]:border-b-2 data-[state=active]:border-blue-500 data-[state=active]:text-blue-600 data-[state=active]:bg-transparent rounded-none text-gray-600 hover:text-gray-900 transition-colors"
+                >
+                  <ShieldCheck className="h-3 w-3" />
+                  Dispense &amp; Stock Access
+                </TabsTrigger>
               </TabsList>
             </div>
 
@@ -192,6 +223,20 @@ const Storage = () => {
                 lineId={lineId as string}
                 userId={auth.userId as string}
                 token={auth.token as string}
+              />
+            </TabsContent>
+
+            <TabsContent
+              value="access"
+              className="flex-1 min-h-0 m-0 p-0 focus-visible:outline-none overflow-auto"
+            >
+              <MobileAccess
+                token={auth.token as string}
+                lineId={lineId as string}
+                userId={auth.userId as string}
+                endpoints={STORAGE_ACCESS_ENDPOINTS}
+                copy={STORAGE_ACCESS_COPY}
+                extraParams={{ storageId: storageId as string }}
               />
             </TabsContent>
           </Tabs>

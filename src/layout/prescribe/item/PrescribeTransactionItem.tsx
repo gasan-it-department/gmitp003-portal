@@ -23,7 +23,27 @@ const PrescribeTransactionItem = ({ item, no, query }: Props) => {
       onClick={() => nav(`transaction/${item.id}`)}
     >
       <TableCell>{no}</TableCell>
-      <TableCell>{item.refNumber}</TableCell>
+      <TableCell>
+        {item.refNumber}
+        {(() => {
+          // One cast, naming both fields. The old one declared `external`
+          // only and then read `externalSource` off it twice.
+          const ext = item as { external?: boolean; externalSource?: string | null };
+          if (!ext.external) return null;
+          return (
+            <span
+              className="ml-1 inline-flex items-center rounded border border-amber-300 bg-amber-50 px-1 text-[9px] font-semibold text-amber-700"
+              title={
+                ext.externalSource
+                  ? `External prescription — ${ext.externalSource}`
+                  : "External prescription (private doctor / another RHU)"
+              }
+            >
+              EXTERNAL
+            </span>
+          );
+        })()}
+      </TableCell>
       <TableCell>{searchedChar(query, item.lastname)}</TableCell>
       <TableCell>{searchedChar(query, item.firstname)}</TableCell>
       <TableCell>{formatDate(item.timestamp)}</TableCell>
