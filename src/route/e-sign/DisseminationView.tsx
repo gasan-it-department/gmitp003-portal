@@ -24,6 +24,10 @@ import { useGeo } from "@/provider/GeoProvider";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import RoutingStatusBadge from "@/layout/e-sign/RoutingStatusBadge";
+import {
+  routingPurposeLabel,
+  routingPurposeShort,
+} from "@/interface/routingPurpose";
 import Modal from "@/components/custom/Modal";
 import {
   ArrowLeft,
@@ -240,6 +244,43 @@ const DisseminationViewPage = () => {
             <span>·</span>
             <span>{new Date(queue.timestamp).toLocaleString()}</span>
           </div>
+          {/*
+            Who it went to and what each of them was asked for. The detail
+            screen otherwise names the sender and never the recipients, so
+            somebody opening a routing could not tell whether their office
+            was meant to approve the thing or simply file it.
+
+            Offices with no purpose on record — routings sent before this
+            existed — appear by code alone rather than being captioned with
+            an instruction nobody gave.
+          */}
+          {queue.targetRooms?.length ? (
+            <div
+              className="text-[10px] text-gray-500 truncate"
+              title={queue.targetRooms
+                .map(
+                  (t) =>
+                    `${t.roomReceiver?.code ?? "—"}${
+                      routingPurposeLabel(t.purpose)
+                        ? ` — ${routingPurposeLabel(t.purpose)}`
+                        : ""
+                    }`,
+                )
+                .join("\n")}
+            >
+              To{" "}
+              {queue.targetRooms
+                .map(
+                  (t) =>
+                    `${t.roomReceiver?.code ?? "—"}${
+                      routingPurposeShort(t.purpose)
+                        ? ` (${routingPurposeShort(t.purpose)})`
+                        : ""
+                    }`,
+                )
+                .join(", ")}
+            </div>
+          ) : null}
         </div>
         {/* Same badge as the list, so a routing looks the same wherever
             you meet it. The hand-rolled version this replaces had no case

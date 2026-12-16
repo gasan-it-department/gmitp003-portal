@@ -31,6 +31,7 @@ const surfaceErr = (err: unknown, fallback = "Something went wrong") => {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import RoutingStatusBadge from "@/layout/e-sign/RoutingStatusBadge";
+import { routingPurposeShort } from "@/interface/routingPurpose";
 import Modal from "@/components/custom/Modal";
 import {
   Form,
@@ -270,6 +271,25 @@ const DisseminationOutbox = ({ roomId, userId, token, lineId }: Props) => {
                 has gone out — a draft has not asked anybody anything.
               */
               const waiting = r.status >= 1 ? Math.max(0, tgts - got) : 0;
+              /*
+                What this routing is asking for, across its offices. The
+                full phrases belong on the detail screen; here the sender
+                is scanning a list and wants to know which of these is
+                sitting on somebody's desk awaiting an approval.
+
+                Distinct, in code order, so "Approve · Info" reads the same
+                whichever office happens to be first in the list.
+              */
+              const asks = Array.from(
+                new Set(
+                  (r.targetRooms ?? [])
+                    .map((t: any) => t.purpose)
+                    .filter((p: unknown) => p !== null && p !== undefined),
+                ),
+              )
+                .sort((a: any, b: any) => a - b)
+                .map((p: any) => routingPurposeShort(p))
+                .filter(Boolean);
               return (
                 <div
                   key={r.id}
@@ -300,6 +320,14 @@ const DisseminationOutbox = ({ roomId, userId, token, lineId }: Props) => {
                         <Send className="h-3 w-3" />
                         {tgts} recipient{tgts === 1 ? "" : "s"}
                       </span>
+                      {asks.length > 0 ? (
+                        <span
+                          className="truncate"
+                          title={`What the offices were asked: ${asks.join(", ")}`}
+                        >
+                          {asks.join(" · ")}
+                        </span>
+                      ) : null}
                       <span
                         className={`flex items-center gap-1 ${
                           got > 0 ? "text-emerald-700 font-medium" : ""

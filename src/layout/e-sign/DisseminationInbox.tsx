@@ -16,6 +16,10 @@ import { useAuth } from "@/provider/ProtectedRoute";
 //
 import { Badge } from "@/components/ui/badge";
 import RoutingStatusBadge from "@/layout/e-sign/RoutingStatusBadge";
+import {
+  routingPurposeLabel,
+  routingPurposeTone,
+} from "@/interface/routingPurpose";
 import { Button } from "@/components/ui/button";
 import {
   Inbox,
@@ -306,6 +310,23 @@ const DisseminationInbox = ({ roomId, token }: Props) => {
                         {q.title || "(no subject)"}
                       </span>
                       <RoutingStatusBadge status={q.status ?? 1} />
+                      {/*
+                        What this office is actually being asked to do. The
+                        single most useful thing on the row: the title says
+                        what the document is, the status says where the
+                        routing has got to, and neither says whether anybody
+                        here has to act. Blank on routings sent before
+                        purposes existed, which is the honest answer — those
+                        senders never said.
+                      */}
+                      {routingPurposeLabel(r.purpose) ? (
+                        <Badge
+                          variant="outline"
+                          className={`text-[10px] h-5 px-2 font-semibold ${routingPurposeTone(r.purpose)}`}
+                        >
+                          {routingPurposeLabel(r.purpose)}
+                        </Badge>
+                      ) : null}
                       {/* Says why a fully-signed document appeared here with
                           nothing to do: the office was copy furnished. */}
                       {r.copyFurnished ? (

@@ -20,6 +20,12 @@ import {
   type TargetRoomCandidate,
 } from "@/db/statements/document";
 import PlacementEditor from "@/layout/e-sign/PlacementEditor";
+import {
+  DEFAULT_ROUTING_PURPOSE,
+  ROUTING_PURPOSE_CODES,
+  ROUTING_PURPOSES,
+  routingPurposeLabel,
+} from "@/interface/routingPurpose";
 //
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -135,6 +141,15 @@ const NewDisseminationRoom = () => {
    * rule the server enforces.
    */
   const [ccIds, setCcIds] = useState<string[]>([]);
+  /**
+   * What each office is being asked to do, keyed by room id.
+   *
+   * Per office rather than per routing, because one transmittal asks
+   * different things of different people: the Mayor is being asked to
+   * approve it, Accounting is being told it happened. A room not in here
+   * has not been given a purpose and takes the default on save.
+   */
+  const [purposes, setPurposes] = useState<Record<string, number>>({});
   const [signatories, setSignatories] = useState<SignatoryCandidate[]>([]);
   const [tQuery, setTQuery] = useState("");
   const [sQuery, setSQuery] = useState("");
@@ -176,6 +191,21 @@ const NewDisseminationRoom = () => {
           .filter((t: any) => t.copyFurnished)
           .map((t: any) => t.roomReceiver?.id)
           .filter(Boolean),
+      );
+      // A null purpose is a routing set up before purposes existed. It is
+      // left out rather than read as 0, so the picker shows "not stated"
+      // instead of claiming the sender asked for a plain receipt.
+      setPurposes(
+        Object.fromEntries(
+          data.targetRooms
+            .filter(
+              (t: any) =>
+                t.roomReceiver?.id &&
+                t.purpose !== null &&
+                t.purpose !== undefined,
+            )
+            .map((t: any) => [t.roomReceiver.id, t.purpose as number]),
+        ),
       );
     }
     setSequential(!!(data as { sequential?: boolean }).sequential);
@@ -336,6 +366,14 @@ const NewDisseminationRoom = () => {
         queueRoomId: roomId as string,
         targetRoomIds: addressed.map((t) => t.id),
         copyFurnishedRoomIds: furnished.map((t) => t.id),
+        // Only the rooms still selected: the server replaces the whole set
+        // on every save, and sending a purpose for a dropped room would
+        // have it validated against a room that is no longer there.
+        purposes: Object.fromEntries(
+          targets
+            .filter((t) => t.id in purposes)
+            .map((t) => [t.id, purposes[t.id]]),
+        ),
         userId: auth.userId as string,
         lineId: lineId as string,
       }),
@@ -410,11 +448,22 @@ const NewDisseminationRoom = () => {
     // Dropping a room drops its copy-furnished mark with it, so re-picking
     // it later starts from the ordinary case.
     setCcIds((prev) => prev.filter((id) => id !== c.id));
+    // Its purpose goes too, for the same reason: a purpose left behind
+    // would quietly re-apply to a room the sender picked again for
+    // something else entirely.
+    setPurposes((prev) => {
+      if (!(c.id in prev)) return prev;
+      const next = { ...prev };
+      delete next[c.id];
+      return next;
+    });
   };
   const setDelivery = (id: string, cc: boolean) =>
     setCcIds((prev) =>
       cc ? (prev.includes(id) ? prev : [...prev, id]) : prev.filter((x) => x !== id),
     );
+  const setPurpose = (id: string, purpose: number) =>
+    setPurposes((prev) => ({ ...prev, [id]: purpose }));
   const addSignatory = (c: SignatoryCandidate) => {
     setSignatories((prev) =>
       prev.some((s) => s.id === c.id) ? prev : [...prev, c],
@@ -530,6 +579,8 @@ const NewDisseminationRoom = () => {
             toggle={toggleTarget}
             isCc={isCc}
             setDelivery={setDelivery}
+            purposes={purposes}
+            setPurpose={setPurpose}
           />
         ) : step === 1 ? (
           <SignatoriesStep
@@ -560,6 +611,7 @@ const NewDisseminationRoom = () => {
             targets={addressed}
             furnished={furnished}
             signatories={signatories}
+            purposes={purposes}
             docCount={docCount}
             onSetupDocs={() => nav("file")}
           />
@@ -681,6 +733,8 @@ const TargetsStep = ({
   toggle,
   isCc,
   setDelivery,
+  purposes,
+  setPurpose,
 }: {
   query: string;
   setQuery: (v: string) => void;
@@ -693,6 +747,9 @@ const TargetsStep = ({
   toggle: (c: TargetRoomCandidate) => void;
   isCc: Set<string>;
   setDelivery: (id: string, cc: boolean) => void;
+  /** What each office is being asked to do, keyed by room id. */
+  purposes: Record<string, number>;
+  setPurpose: (id: string, purpose: number) => void;
 }) => {
   const selectedIds = useMemo(
     () => new Set(selected.map((s) => s.id)),
@@ -883,6 +940,31 @@ const TargetsStep = ({
                           Copy furnished
                         </button>
                       </div>
+                      {/*
+                        What this office is being asked to DO with it — the
+                        tick on the paper routing slip. Per office, because
+                        one transmittal asks the Mayor to approve the thing
+                        and tells Accounting it happened.
+
+                        Shows the default rather than a "not stated"
+                        placeholder: the server stores that default for any
+                        room left out, so what is on screen is what will be
+                        saved.
+                      */}
+                      <select
+                        value={purposes[s.id] ?? DEFAULT_ROUTING_PURPOSE}
+                        onChange={(e) =>
+                          setPurpose(s.id, Number(e.target.value))
+                        }
+                        title="What this office is being asked to do"
+                        className="h-6 shrink-0 rounded-md border bg-white px-1.5 text-[10px] font-medium text-gray-700 hover:bg-gray-50"
+                      >
+                        {ROUTING_PURPOSE_CODES.map((code) => (
+                          <option key={code} value={code}>
+                            {ROUTING_PURPOSES[code]}
+                          </option>
+                        ))}
+                      </select>
                       <Button
                         variant="ghost"
                         size="sm"
@@ -1167,15 +1249,22 @@ const ReviewStep = ({
   targets,
   furnished,
   signatories,
+  purposes,
   docCount,
   onSetupDocs,
 }: {
   targets: TargetRoomCandidate[];
   furnished: TargetRoomCandidate[];
   signatories: SignatoryCandidate[];
+  /** What each office is being asked to do, keyed by room id. */
+  purposes: Record<string, number>;
   docCount: number;
   onSetupDocs: () => void;
 }) => {
+  /* The last screen before it goes out, so each office's ask is spelled
+     out in full rather than abbreviated. */
+  const ask = (id: string) =>
+    routingPurposeLabel(purposes[id] ?? DEFAULT_ROUTING_PURPOSE);
   const name = (c: SignatoryCandidate) =>
     `${c.user?.firstName ?? ""} ${c.user?.lastName ?? ""}`.trim() ||
     c.user?.username ||
@@ -1201,11 +1290,22 @@ const ReviewStep = ({
               </div>
             ) : (
               targets.map((t) => (
-                <div key={t.id} className="px-3 py-2">
-                  <div className="text-xs font-medium">{t.code}</div>
-                  <div className="text-[10px] text-gray-500 truncate">
-                    {t.address || "—"}
+                <div
+                  key={t.id}
+                  className="px-3 py-2 flex items-start gap-2 flex-wrap"
+                >
+                  <div className="min-w-[8rem] flex-1">
+                    <div className="text-xs font-medium">{t.code}</div>
+                    <div className="text-[10px] text-gray-500 truncate">
+                      {t.address || "—"}
+                    </div>
                   </div>
+                  <Badge
+                    variant="outline"
+                    className="text-[10px] h-5 px-1.5 shrink-0"
+                  >
+                    {ask(t.id)}
+                  </Badge>
                 </div>
               ))
             )}
@@ -1231,11 +1331,22 @@ const ReviewStep = ({
             </div>
             <div className="divide-y">
               {furnished.map((t) => (
-                <div key={t.id} className="px-3 py-2">
-                  <div className="text-xs font-medium">{t.code}</div>
-                  <div className="text-[10px] text-gray-500 truncate">
-                    {t.address || "—"}
+                <div
+                  key={t.id}
+                  className="px-3 py-2 flex items-start gap-2 flex-wrap"
+                >
+                  <div className="min-w-[8rem] flex-1">
+                    <div className="text-xs font-medium">{t.code}</div>
+                    <div className="text-[10px] text-gray-500 truncate">
+                      {t.address || "—"}
+                    </div>
                   </div>
+                  <Badge
+                    variant="outline"
+                    className="text-[10px] h-5 px-1.5 shrink-0 border-amber-300 text-amber-800"
+                  >
+                    {ask(t.id)}
+                  </Badge>
                 </div>
               ))}
             </div>

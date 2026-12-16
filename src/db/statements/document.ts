@@ -701,6 +701,13 @@ export const setDisseminationTargets = async (
     targetRoomIds: string[];
     /** Copy furnished — these receive it only once it is fully signed. */
     copyFurnishedRoomIds?: string[];
+    /**
+     * What each office is being asked to do, keyed by room id.
+     *
+     * Partial on purpose: a room left out takes the server's default, so
+     * nothing breaks if a caller has no opinion about one of them.
+     */
+    purposes?: Record<string, number>;
     userId: string;
     lineId: string;
   },
@@ -1066,6 +1073,9 @@ export interface DisseminationView {
       /** Copy furnished: held until fully signed, then released. */
       copyFurnished?: boolean;
       releasedAt?: string | null;
+      /** What this office was asked to do. Null on routings set up before
+       *  purposes existed, which reads as blank rather than as code 0. */
+      purpose?: number | null;
       roomReceiver: { id: string; code: string } | null;
     }>;
     documents: SigningDocument[];
