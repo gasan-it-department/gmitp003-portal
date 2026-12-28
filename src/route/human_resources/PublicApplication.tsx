@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { useTemAuth } from "@/provider/TempAuthProvider";
 import {
   publicApplicationData,
-  downloadOwnPdsExcel,
+  downloadPublicPdsExcel,
   resolveAddressNames,
   withdrawApplication,
   reuploadApplicationFile,
@@ -179,11 +179,7 @@ const PublicApplication = () => {
     if (!applicationId) return;
     setDownloading(true);
     try {
-      if (!token) {
-        toast.error("Your session has expired. Reopen the link and try again.");
-        return;
-      }
-      await downloadOwnPdsExcel(token);
+      await downloadPublicPdsExcel(applicationId);
     } catch {
       toast.error("Failed to download PDS. Please try again.");
     } finally {
@@ -1615,10 +1611,7 @@ const PublicApplication = () => {
         </div>
       </div>
 
-      <PublicApplicationContact
-        applicationId={applicationId as string}
-        token={token as string}
-      />
+      <PublicApplicationContact applicationId={applicationId as string} />
     </div>
   );
 };

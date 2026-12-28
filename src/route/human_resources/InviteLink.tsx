@@ -566,7 +566,7 @@ const InviteLink = () => {
     }
   };
 
-  const expirationDate = data?.data.expiresAt
+  const expirationDate = data?.data?.expiresAt
     ? new Date(data.data.expiresAt)
     : null;
 

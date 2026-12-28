@@ -31,7 +31,6 @@ import type { ApplicationConversationProps } from "@/interface/data";
 
 interface Props {
   applicationId: string;
-  token: string;
 }
 
 interface ListProps {
@@ -46,7 +45,7 @@ const fmtTime = (date: string) =>
     minute: "2-digit",
   });
 
-const PublicApplicationContact = ({ applicationId, token }: Props) => {
+const PublicApplicationContact = ({ applicationId }: Props) => {
   const [isOpen, setIsOpen] = useState(false);
   const [newMessage, setNewMessage] = useState("");
 
@@ -61,7 +60,6 @@ const PublicApplicationContact = ({ applicationId, token }: Props) => {
       queryKey: ["application-conversation", applicationId],
       queryFn: ({ pageParam }) =>
         applicationPublicConversation(
-          token,
           applicationId,
           pageParam as string | null,
           "20",
@@ -69,7 +67,7 @@ const PublicApplicationContact = ({ applicationId, token }: Props) => {
       initialPageParam: null,
       getNextPageParam: (last) =>
         last.hasMore ? last.lastCursor : undefined,
-      enabled: !!applicationId && !!token && isOpen,
+      enabled: !!applicationId && isOpen,
       refetchOnWindowFocus: false,
     });
 
@@ -170,7 +168,6 @@ const PublicApplicationContact = ({ applicationId, token }: Props) => {
         { applicationId, message: msg },
         {
           headers: {
-            Authorization: `Bearer ${token}`,
             "Content-Type": "application/json",
             Accept: "application/json",
             "X-Requested-With": "XMLHttpRequest",
@@ -207,10 +204,7 @@ const PublicApplicationContact = ({ applicationId, token }: Props) => {
   const handleSend = (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!newMessage.trim() || sendMut.isPending) return;
-    if (!applicationId || !token) {
-      toast.warning("Session expired — please re-verify.");
-      return;
-    }
+    if (!applicationId) return;
     sendMut.mutateAsync(newMessage);
   };
 

@@ -2590,16 +2590,14 @@ export const downloadPdsExcel = async (params: {
 /**
  * The applicant's own PDS, from the public application page.
  *
- * A separate endpoint from the HR download because the session is
- * different: the public page holds a temp token scoped to one application,
- * which the HR route's `authenticated` gate rejects outright. The server
- * takes the application id from that token, so nothing is passed here but
- * the token itself.
+ * A separate endpoint from the HR download because there is no session
+ * here: the applicant arrives from an emailed link, and the application id
+ * in it is the credential, as it is for viewing, editing and withdrawing.
  */
-export const downloadOwnPdsExcel = async (token: string) => {
-  const response = await axios.get("/application/pds/export/own", {
+export const downloadPublicPdsExcel = async (applicationId: string) => {
+  const response = await axios.get("/application/public/pds/export", {
     responseType: "blob",
-    headers: { Authorization: `Bearer ${token}` },
+    params: { id: applicationId },
   });
   const blob = response.data as Blob;
   const url = URL.createObjectURL(blob);
@@ -2798,14 +2796,12 @@ export const applicationConversation = async (
 };
 
 export const applicationPublicConversation = async (
-  token: string,
   id: string | undefined,
   lastCursor: string | null,
   limit: string,
 ) => {
   const response = await axios.get("/application/public/conversation", {
     headers: {
-      Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
       Accept: "application/json",
       "X-Requested-With": "XMLHttpRequest",
