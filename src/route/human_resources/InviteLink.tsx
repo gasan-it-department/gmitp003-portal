@@ -1290,6 +1290,11 @@ const InviteLink = () => {
                               {...field}
                               placeholder="Spouse middle name"
                             />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
                     <FormField
                       control={control}
                       name="spouseSuffix"
@@ -1345,11 +1350,6 @@ const InviteLink = () => {
                               value={field.value ?? ""}
                               placeholder="Employer or business name"
                             />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
